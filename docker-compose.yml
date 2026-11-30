@@ -1,25 +1,45 @@
 name: utube
 
+x-core-build: &core-build
+  build:
+    context: ./core
+    dockerfile: Dockerfile
+  image: utube/core:latest
+
+x-core-db-env: &core-db-env
+  APP_NAME: core
+  APP_ENV: ${CORE_APP_ENV:-development}
+  LOG_LEVEL: ${CORE_LOG_LEVEL:-info}
+  POSTGRES_HOST: core-postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${CORE_POSTGRES_USER:-postgres}
+  POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD:-postgres}
+  POSTGRES_DB: ${CORE_POSTGRES_DB:-utube_core}
+  POSTGRES_SSLMODE: disable
+
 services:
+  core-migrate:
+    <<: *core-build
+    container_name: utube-core-migrate
+    entrypoint: ["/app/migrate"]
+    command: ["up"]
+    restart: "no"
+    environment:
+      <<: *core-db-env
+    depends_on:
+      core-postgres:
+        condition: service_healthy
+    networks:
+      - utube
+
   core:
-    build:
-      context: ./core
-      dockerfile: Dockerfile
-    image: utube/core:latest
+    <<: *core-build
     container_name: utube-core
     restart: unless-stopped
     environment:
-      APP_NAME: core
-      APP_ENV: ${CORE_APP_ENV:-development}
-      LOG_LEVEL: ${CORE_LOG_LEVEL:-info}
+      <<: *core-db-env
       HTTP_HOST: 0.0.0.0
       HTTP_PORT: 8080
-      POSTGRES_HOST: core-postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_USER: ${CORE_POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${CORE_POSTGRES_DB:-utube_core}
-      POSTGRES_SSLMODE: disable
       REDIS_ADDR: core-redis:6379
       SWAGGER_ENABLED: ${CORE_SWAGGER_ENABLED:-true}
       CORS_ALLOWED_ORIGINS: ${CORE_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
@@ -27,6 +47,8 @@ services:
     ports:
       - "${CORE_HTTP_PORT:-8000}:8080"
     depends_on:
+      core-migrate:
+        condition: service_completed_successfully
       core-postgres:
         condition: service_healthy
       core-redis:
