@@ -1,0 +1,80 @@
+name: utube
+
+services:
+  core:
+    build:
+      context: ./core
+      dockerfile: Dockerfile
+    image: utube/core:latest
+    container_name: utube-core
+    restart: unless-stopped
+    environment:
+      APP_NAME: core
+      APP_ENV: ${CORE_APP_ENV:-development}
+      LOG_LEVEL: ${CORE_LOG_LEVEL:-info}
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 8080
+      POSTGRES_HOST: core-postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${CORE_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${CORE_POSTGRES_DB:-utube_core}
+      POSTGRES_SSLMODE: disable
+      REDIS_ADDR: core-redis:6379
+      SWAGGER_ENABLED: ${CORE_SWAGGER_ENABLED:-true}
+    ports:
+      - "${CORE_HTTP_PORT:-8000}:8080"
+    depends_on:
+      core-postgres:
+        condition: service_healthy
+      core-redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+    networks:
+      - utube
+
+  core-postgres:
+    image: postgres:18-alpine
+    container_name: utube-core-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${CORE_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${CORE_POSTGRES_DB:-utube_core}
+    ports:
+      - "${CORE_POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - core-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - utube
+
+  core-redis:
+    image: redis:8-alpine
+    container_name: utube-core-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${CORE_REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - core-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - utube
+
+networks:
+  utube:
+    name: utube
+
+volumes:
+  core-postgres-data:
+  core-redis-data:
