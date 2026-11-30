@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,21 @@ func (l *envLoader) string(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// strings parses a comma-separated list, trimming spaces and dropping empty items.
+func (l *envLoader) strings(key string, fallback []string) []string {
+	v, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	var out []string
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func (l *envLoader) int(key string, fallback int) int {

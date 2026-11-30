@@ -64,7 +64,10 @@ func run() error {
 		"redis":    func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
 	})
 
-	httpServer := server.NewHTTPServer(cfg, log, healthHandler)
+	httpServer, err := server.NewHTTPServer(cfg, log, healthHandler)
+	if err != nil {
+		return err
+	}
 
 	errCh := make(chan error, 1)
 
