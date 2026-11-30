@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -40,8 +42,36 @@ func (c Config) DSN() string {
 	return u.String()
 }
 
+const driverName = "pgx"
+
+// NewSQL opens a pooled database/sql connection; it is used directly by tooling such as migrations.
+func NewSQL(ctx context.Context, cfg Config) (*sql.DB, error) {
+	sqlDB, err := sql.Open(driverName, cfg.DSN())
+	if err != nil {
+		return nil, fmt.Errorf("postgres: open: %w", err)
+	}
+
+	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
+	sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
+
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("postgres: ping: %w", err)
+	}
+
+	return sqlDB, nil
+}
+
+// NewPostgres wraps the pooled connection from NewSQL with GORM.
 func NewPostgres(ctx context.Context, cfg Config, log *slog.Logger) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(cfg.DSN()), &gorm.Config{
+	sqlDB, err := NewSQL(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
 		Logger: gormlogger.NewSlogLogger(log, gormlogger.Config{
 			SlowThreshold:             cfg.SlowThreshold,
 			LogLevel:                  gormlogger.Warn,
@@ -53,22 +83,8 @@ func NewPostgres(ctx context.Context, cfg Config, log *slog.Logger) (*gorm.DB, e
 		NowFunc:                func() time.Time { return time.Now().UTC() },
 	})
 	if err != nil {
-		return nil, fmt.Errorf("postgres: open: %w", err)
-	}
-
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, fmt.Errorf("postgres: underlying db: %w", err)
-	}
-
-	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
-	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
-	sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
-	sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
-
-	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
-		return nil, fmt.Errorf("postgres: ping: %w", err)
+		return nil, fmt.Errorf("postgres: gorm: %w", err)
 	}
 
 	return db, nil
