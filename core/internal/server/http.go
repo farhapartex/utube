@@ -7,9 +7,14 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 
+	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
 )
+
+const apiV1Prefix = "/api/v1"
 
 type Registrar interface {
 	Register(r gin.IRouter)
@@ -28,8 +33,13 @@ func NewHTTPServer(cfg *config.Config, log *slog.Logger, registrars ...Registrar
 	engine := gin.New()
 	engine.Use(gin.Recovery())
 
+	if cfg.Swagger.Enabled {
+		engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
+
+	v1 := engine.Group(apiV1Prefix)
 	for _, r := range registrars {
-		r.Register(engine)
+		r.Register(v1)
 	}
 
 	return &HTTPServer{
