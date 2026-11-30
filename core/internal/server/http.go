@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
+	"github.com/farhapartex/utube/core/internal/middleware"
 )
 
 const apiV1Prefix = "/api/v1"
@@ -25,13 +26,22 @@ type HTTPServer struct {
 	log *slog.Logger
 }
 
-func NewHTTPServer(cfg *config.Config, log *slog.Logger, registrars ...Registrar) *HTTPServer {
+func NewHTTPServer(cfg *config.Config, log *slog.Logger, registrars ...Registrar) (*HTTPServer, error) {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
 	engine := gin.New()
 	engine.Use(gin.Recovery())
+
+	if cfg.CORS.Enabled() {
+		corsMiddleware, err := middleware.CORS(cfg.CORS)
+		if err != nil {
+			return nil, err
+		}
+		engine.Use(corsMiddleware)
+		log.Info("cors enabled", "origins", cfg.CORS.AllowedOrigins)
+	}
 
 	if cfg.Swagger.Enabled {
 		engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
@@ -51,7 +61,7 @@ func NewHTTPServer(cfg *config.Config, log *slog.Logger, registrars ...Registrar
 			IdleTimeout:  cfg.HTTP.IdleTimeout,
 		},
 		log: log,
-	}
+	}, nil
 }
 
 func (s *HTTPServer) Start() error {

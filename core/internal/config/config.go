@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/farhapartex/utube/core/pkg/cache"
@@ -14,6 +16,7 @@ type Config struct {
 	Postgres database.Config
 	Redis    cache.Config
 	Swagger  SwaggerConfig
+	CORS     CORSConfig
 }
 
 type AppConfig struct {
@@ -33,6 +36,27 @@ type HTTPConfig struct {
 
 type SwaggerConfig struct {
 	Enabled bool
+}
+
+type CORSConfig struct {
+	AllowedOrigins   []string
+	AllowedMethods   []string
+	AllowedHeaders   []string
+	ExposedHeaders   []string
+	AllowCredentials bool
+	MaxAge           time.Duration
+}
+
+// Enabled reports whether any cross-origin client is allowed; with no origins the API is same-origin only.
+func (c CORSConfig) Enabled() bool {
+	return len(c.AllowedOrigins) > 0
+}
+
+func (c CORSConfig) validate() error {
+	if c.AllowCredentials && slices.Contains(c.AllowedOrigins, "*") {
+		return errors.New("config: CORS_ALLOWED_ORIGINS cannot be \"*\" when CORS_ALLOW_CREDENTIALS is true")
+	}
+	return nil
 }
 
 func (h HTTPConfig) Addr() string {
@@ -86,9 +110,17 @@ func Load() (*Config, error) {
 		Swagger: SwaggerConfig{
 			Enabled: env.bool("SWAGGER_ENABLED", true),
 		},
+		CORS: CORSConfig{
+			AllowedOrigins:   env.strings("CORS_ALLOWED_ORIGINS", nil),
+			AllowedMethods:   env.strings("CORS_ALLOWED_METHODS", []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}),
+			AllowedHeaders:   env.strings("CORS_ALLOWED_HEADERS", []string{"Origin", "Content-Type", "Accept", "Authorization"}),
+			ExposedHeaders:   env.strings("CORS_EXPOSED_HEADERS", []string{"Content-Length"}),
+			AllowCredentials: env.bool("CORS_ALLOW_CREDENTIALS", false),
+			MaxAge:           env.duration("CORS_MAX_AGE", 12*time.Hour),
+		},
 	}
 
-	if err := env.Err(); err != nil {
+	if err := errors.Join(env.Err(), cfg.CORS.validate()); err != nil {
 		return nil, err
 	}
 	return cfg, nil
