@@ -2,14 +2,18 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"strconv"
 	"time"
+
+	"github.com/farhapartex/utube/core/pkg/cache"
+	"github.com/farhapartex/utube/core/pkg/database"
 )
 
 type Config struct {
-	App  AppConfig
-	HTTP HTTPConfig
+	App      AppConfig
+	HTTP     HTTPConfig
+	Postgres database.Config
+	Redis    cache.Config
+	Swagger  SwaggerConfig
 }
 
 type AppConfig struct {
@@ -27,73 +31,65 @@ type HTTPConfig struct {
 	ShutdownTimeout time.Duration
 }
 
-func (h HTTPConfig) Addr() string {
-	return fmt.Sprintf("%s:%d", h.Host, h.Port)
+type SwaggerConfig struct {
+	Enabled bool
 }
 
-func Load() (*Config, error) {
-	var (
-		cfg Config
-		err error
-	)
-
-	cfg.App = AppConfig{
-		Name:     getString("APP_NAME", "core"),
-		Env:      getString("APP_ENV", "development"),
-		LogLevel: getString("LOG_LEVEL", "info"),
-	}
-
-	cfg.HTTP.Host = getString("HTTP_HOST", "0.0.0.0")
-	if cfg.HTTP.Port, err = getInt("HTTP_PORT", 8080); err != nil {
-		return nil, err
-	}
-	if cfg.HTTP.ReadTimeout, err = getDuration("HTTP_READ_TIMEOUT", 10*time.Second); err != nil {
-		return nil, err
-	}
-	if cfg.HTTP.WriteTimeout, err = getDuration("HTTP_WRITE_TIMEOUT", 15*time.Second); err != nil {
-		return nil, err
-	}
-	if cfg.HTTP.IdleTimeout, err = getDuration("HTTP_IDLE_TIMEOUT", 60*time.Second); err != nil {
-		return nil, err
-	}
-	if cfg.HTTP.ShutdownTimeout, err = getDuration("HTTP_SHUTDOWN_TIMEOUT", 20*time.Second); err != nil {
-		return nil, err
-	}
-
-	return &cfg, nil
+func (h HTTPConfig) Addr() string {
+	return fmt.Sprintf("%s:%d", h.Host, h.Port)
 }
 
 func (c *Config) IsProduction() bool {
 	return c.App.Env == "production"
 }
 
-func getString(key, fallback string) string {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
-		return v
-	}
-	return fallback
-}
+func Load() (*Config, error) {
+	var env envLoader
 
-func getInt(key string, fallback int) (int, error) {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback, nil
+	cfg := &Config{
+		App: AppConfig{
+			Name:     env.string("APP_NAME", "core"),
+			Env:      env.string("APP_ENV", "development"),
+			LogLevel: env.string("LOG_LEVEL", "info"),
+		},
+		HTTP: HTTPConfig{
+			Host:            env.string("HTTP_HOST", "0.0.0.0"),
+			Port:            env.int("HTTP_PORT", 8080),
+			ReadTimeout:     env.duration("HTTP_READ_TIMEOUT", 10*time.Second),
+			WriteTimeout:    env.duration("HTTP_WRITE_TIMEOUT", 15*time.Second),
+			IdleTimeout:     env.duration("HTTP_IDLE_TIMEOUT", 60*time.Second),
+			ShutdownTimeout: env.duration("HTTP_SHUTDOWN_TIMEOUT", 20*time.Second),
+		},
+		Postgres: database.Config{
+			Host:            env.string("POSTGRES_HOST", "localhost"),
+			Port:            env.int("POSTGRES_PORT", 5432),
+			User:            env.string("POSTGRES_USER", "postgres"),
+			Password:        env.string("POSTGRES_PASSWORD", ""),
+			Name:            env.string("POSTGRES_DB", "utube_core"),
+			SSLMode:         env.string("POSTGRES_SSLMODE", "disable"),
+			MaxOpenConns:    env.int("POSTGRES_MAX_OPEN_CONNS", 50),
+			MaxIdleConns:    env.int("POSTGRES_MAX_IDLE_CONNS", 25),
+			ConnMaxLifetime: env.duration("POSTGRES_CONN_MAX_LIFETIME", 30*time.Minute),
+			ConnMaxIdleTime: env.duration("POSTGRES_CONN_MAX_IDLE_TIME", 5*time.Minute),
+			SlowThreshold:   env.duration("POSTGRES_SLOW_THRESHOLD", 200*time.Millisecond),
+		},
+		Redis: cache.Config{
+			Addr:         env.string("REDIS_ADDR", "localhost:6379"),
+			Password:     env.string("REDIS_PASSWORD", ""),
+			DB:           env.int("REDIS_DB", 0),
+			PoolSize:     env.int("REDIS_POOL_SIZE", 50),
+			MinIdleConns: env.int("REDIS_MIN_IDLE_CONNS", 10),
+			DialTimeout:  env.duration("REDIS_DIAL_TIMEOUT", 5*time.Second),
+			ReadTimeout:  env.duration("REDIS_READ_TIMEOUT", 3*time.Second),
+			WriteTimeout: env.duration("REDIS_WRITE_TIMEOUT", 3*time.Second),
+		},
+		Swagger: SwaggerConfig{
+			Enabled: env.bool("SWAGGER_ENABLED", true),
+		},
 	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return 0, fmt.Errorf("config: invalid int for %s: %w", key, err)
-	}
-	return n, nil
-}
 
-func getDuration(key string, fallback time.Duration) (time.Duration, error) {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback, nil
+	if err := env.Err(); err != nil {
+		return nil, err
 	}
-	d, err := time.ParseDuration(v)
-	if err != nil {
-		return 0, fmt.Errorf("config: invalid duration for %s: %w", key, err)
-	}
-	return d, nil
+	return cfg, nil
 }
