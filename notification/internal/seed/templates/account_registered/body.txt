@@ -1,0 +1,9 @@
+Welcome aboard, {{.Name}}!
+
+Your account has been created. You can now upload videos, subscribe to channels and join the conversation.
+
+You signed up with {{.Email}} on {{.JoinedAt.Format "January 2, 2006"}}.
+
+If you did not create this account, you can ignore this email.
+
+{{.AppName}}

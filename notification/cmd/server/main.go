@@ -12,7 +12,13 @@ import (
 
 	"github.com/farhapartex/utube/notification/internal/config"
 	"github.com/farhapartex/utube/notification/internal/consumer"
+	"github.com/farhapartex/utube/notification/internal/email"
+	"github.com/farhapartex/utube/notification/internal/render"
+	"github.com/farhapartex/utube/notification/internal/repository"
+	"github.com/farhapartex/utube/notification/internal/seed"
+	"github.com/farhapartex/utube/notification/internal/service"
 	"github.com/farhapartex/utube/pkg/closer"
+	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/kafka"
@@ -53,17 +59,53 @@ func run() error {
 	}
 	defer closer.Close(log, "mongo", func() error { return mongo.Close(db) })
 
-	eventHandler := consumer.NewEventHandler(log)
+	templates := repository.NewEmailTemplateRepository(db)
+	if err := seedTemplates(startupCtx, templates, log); err != nil {
+		return err
+	}
 
-	eventConsumer, err := kafka.NewConsumer(startupCtx, cfg.Consumer, eventHandler.Handle, log)
+	producer, err := kafka.NewProducer(startupCtx, cfg.Kafka.Config)
 	if err != nil {
 		return err
 	}
-	defer closer.Close(log, "kafka", eventConsumer.Close)
+	defer closer.Close(log, "kafka producer", producer.Close)
+	publisher := events.NewPublisher(producer, cfg.App.Name)
+
+	emailService := service.NewEmailService(templates, render.NewRenderer(), email.NewQueue(publisher))
+	userEvents := service.NewUserEventService(emailService, cfg.Email.BrandName)
+
+	eventConsumer, err := kafka.NewConsumer(startupCtx, kafka.ConsumerConfig{
+		Config: cfg.Kafka.Config,
+		Group:  cfg.Kafka.EventsGroup,
+		Topics: []string{events.TopicNotifications},
+	}, consumer.NewEventHandler(userEvents, log).Handle, log)
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "kafka events consumer", eventConsumer.Close)
+
+	smtpSender, err := email.NewSMTPSender(cfg.SMTP)
+	if err != nil {
+		return err
+	}
+	dispatcher := consumer.NewEmailDispatcher(smtpSender, publisher, consumer.RetryPolicy{
+		MaxAttempts: cfg.Email.MaxAttempts,
+		Backoff:     cfg.Email.RetryBackoff,
+	}, log)
+
+	emailConsumer, err := kafka.NewConsumer(startupCtx, kafka.ConsumerConfig{
+		Config: cfg.Kafka.Config,
+		Group:  cfg.Kafka.EmailGroup,
+		Topics: []string{email.TopicSend},
+	}, dispatcher.Handle, log)
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "kafka email consumer", emailConsumer.Close)
 
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"mongo": func(ctx context.Context) error { return mongo.Ping(ctx, db) },
-		"kafka": eventConsumer.Ping,
+		"kafka": producer.Ping,
 	})
 
 	server, err := httpserver.New(httpserver.Config{
@@ -75,10 +117,33 @@ func run() error {
 		return err
 	}
 
-	// the HTTP server and the consumer run together; if either fails, the other is stopped too
+	// all components run together; if one fails, the others are stopped too
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return server.Run(groupCtx) })
 	group.Go(func() error { return eventConsumer.Run(groupCtx) })
+	group.Go(func() error { return emailConsumer.Run(groupCtx) })
 
 	return group.Wait()
+}
+
+func seedTemplates(ctx context.Context, repo *repository.EmailTemplateRepository, log *slog.Logger) error {
+	if err := repo.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+
+	defaults, err := seed.EmailTemplates()
+	if err != nil {
+		return err
+	}
+
+	for _, tpl := range defaults {
+		inserted, err := repo.InsertIfMissing(ctx, tpl)
+		if err != nil {
+			return err
+		}
+		if inserted {
+			log.Info("default email template inserted", "key", tpl.Key)
+		}
+	}
+	return nil
 }
