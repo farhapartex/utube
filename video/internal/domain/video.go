@@ -20,7 +20,7 @@ const (
 // Video is the creator's upload. RawObjectKey points at the original file in object storage, which
 // is processed into HLS renditions described by ProcessedVideo.
 type Video struct {
-	postgres.Model
+	postgres.BaseModel
 
 	ChannelID   int64       `gorm:"not null;index"`
 	Title       string      `gorm:"type:varchar(100);not null"`

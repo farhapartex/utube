@@ -12,7 +12,7 @@ import (
 // ProcessedVideo is the HLS output of a video. Segments are not stored here: each rendition's
 // playlist in object storage lists them, and the player reads that playlist directly.
 type ProcessedVideo struct {
-	postgres.Model
+	postgres.BaseModel
 
 	VideoID           int64      `gorm:"not null;uniqueIndex"`
 	MasterManifestKey string     `gorm:"type:varchar(512);not null"`

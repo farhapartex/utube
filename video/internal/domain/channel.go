@@ -5,7 +5,7 @@ import "github.com/farhapartex/utube/pkg/postgres"
 // Channel belongs to a user of the core service. OwnerUserID has no foreign key because users live
 // in another service's database; it is taken from the access token's subject.
 type Channel struct {
-	postgres.Model
+	postgres.BaseModel
 
 	OwnerUserID int64 `gorm:"not null;index"`
 	// Handle is the unique public name in URLs, stored lowercase, e.g. "janecooks".
