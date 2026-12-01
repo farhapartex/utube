@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -42,6 +43,11 @@ func New(cfg Config, log *slog.Logger, registrars ...Registrar) (*Server, error)
 
 	engine := gin.New()
 	engine.Use(gin.Recovery())
+
+	// without this gin trusts every proxy, letting any client spoof its IP via X-Forwarded-For
+	if err := engine.SetTrustedProxies(cfg.HTTP.TrustedProxies); err != nil {
+		return nil, fmt.Errorf("httpserver: trusted proxies: %w", err)
+	}
 
 	if cfg.CORS.Enabled() {
 		corsMiddleware, err := newCORS(cfg.CORS)

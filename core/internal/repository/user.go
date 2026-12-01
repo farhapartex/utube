@@ -33,6 +33,18 @@ func (r *UserRepository) Create(ctx context.Context, u *domain.User) error {
 	return nil
 }
 
+func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*domain.User, error) {
+	var u domain.User
+	err := postgres.Conn(ctx, r.db).Where("email = ?", email).First(&u).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrUserNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("users: find by email: %w", err)
+	}
+	return &u, nil
+}
+
 func (r *UserRepository) Activate(ctx context.Context, id int64, at time.Time) error {
 	res := postgres.Conn(ctx, r.db).
 		Model(&domain.User{}).

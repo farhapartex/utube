@@ -11,6 +11,20 @@ definitions:
     required:
     - token
     type: object
+  handler.LoginRequest:
+    properties:
+      email:
+        example: jane@example.com
+        maxLength: 255
+        type: string
+      password:
+        example: s3cret-password
+        maxLength: 128
+        type: string
+    required:
+    - email
+    - password
+    type: object
   handler.PublishedEventResponse:
     properties:
       event_id:
@@ -22,6 +36,15 @@ definitions:
       type:
         example: notification.test
         type: string
+    type: object
+  handler.RefreshRequest:
+    properties:
+      refresh_token:
+        example: Qm9yZWQ_dG9rZW4tZXhhbXBsZS1mb3ItZG9jcw
+        maxLength: 128
+        type: string
+    required:
+    - refresh_token
     type: object
   handler.SignupRequest:
     properties:
@@ -44,6 +67,24 @@ definitions:
     - email
     - name
     - password
+    type: object
+  handler.TokenResponse:
+    properties:
+      access_token:
+        example: eyJhbGciOiJFZERTQSIsImtpZCI6Ii4uLiIsInR5cCI6IkpXVCJ9...
+        type: string
+      expires_in:
+        example: 900
+        type: integer
+      refresh_expires_in:
+        example: 2592000
+        type: integer
+      refresh_token:
+        example: Qm9yZWQ_dG9rZW4tZXhhbXBsZS1mb3ItZG9jcw
+        type: string
+      token_type:
+        example: Bearer
+        type: string
     type: object
   health.Response:
     properties:
@@ -71,6 +112,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/handler.PublishedEventResponse'
+    type: object
+  httpserver.Response-handler_TokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/handler.TokenResponse'
     type: object
   httpserver.Response-health_Response:
     properties:
@@ -117,6 +163,79 @@ paths:
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
       summary: Activate an account
+      tags:
+      - auth
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Returns a short-lived access token and a single-use refresh token.
+      parameters:
+      - description: Credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpserver.Response-handler_TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      summary: Log in
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Exchanges a refresh token for a new token pair. Each refresh token
+        works once; reusing one revokes the session.
+      parameters:
+      - description: Refresh token from login or the previous refresh
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpserver.Response-handler_TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      summary: Refresh tokens
       tags:
       - auth
   /auth/signup:

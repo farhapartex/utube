@@ -41,7 +41,7 @@ func run() error {
 		return fmt.Errorf("unknown command %q, %s", os.Args[1], usage)
 	}
 
-	cfg, err := config.Load()
+	cfg, err := config.LoadMigration()
 	if err != nil {
 		return err
 	}
