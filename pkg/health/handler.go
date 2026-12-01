@@ -1,4 +1,4 @@
-package handler
+package health
 
 import (
 	"context"
@@ -17,24 +17,25 @@ const (
 	statusUnavailable = "unavailable"
 )
 
+// CheckFunc reports whether a dependency is reachable; readiness fails if any check fails.
 type CheckFunc func(ctx context.Context) error
 
-type HealthResponse struct {
+type Response struct {
 	Status string            `json:"status" example:"ok"`
 	Checks map[string]string `json:"checks,omitempty"`
 }
 
-type HealthHandler struct {
+type Handler struct {
 	checks  map[string]CheckFunc
 	timeout time.Duration
 	log     *slog.Logger
 }
 
-func NewHealthHandler(log *slog.Logger, timeout time.Duration, checks map[string]CheckFunc) *HealthHandler {
-	return &HealthHandler{checks: checks, timeout: timeout, log: log}
+func NewHandler(log *slog.Logger, timeout time.Duration, checks map[string]CheckFunc) *Handler {
+	return &Handler{checks: checks, timeout: timeout, log: log}
 }
 
-func (h *HealthHandler) Register(r gin.IRouter) {
+func (h *Handler) Register(r gin.IRouter) {
 	r.GET("/healthz", h.Liveness)
 	r.GET("/readyz", h.Readiness)
 }
@@ -44,10 +45,10 @@ func (h *HealthHandler) Register(r gin.IRouter) {
 //	@Summary	Liveness probe
 //	@Tags		health
 //	@Produce	json
-//	@Success	200	{object}	HealthResponse
+//	@Success	200	{object}	health.Response
 //	@Router		/healthz [get]
-func (h *HealthHandler) Liveness(c *gin.Context) {
-	c.JSON(http.StatusOK, HealthResponse{Status: statusOK})
+func (h *Handler) Liveness(c *gin.Context) {
+	c.JSON(http.StatusOK, Response{Status: statusOK})
 }
 
 // Readiness godoc
@@ -55,10 +56,10 @@ func (h *HealthHandler) Liveness(c *gin.Context) {
 //	@Summary	Readiness probe
 //	@Tags		health
 //	@Produce	json
-//	@Success	200	{object}	HealthResponse
-//	@Failure	503	{object}	HealthResponse
+//	@Success	200	{object}	health.Response
+//	@Failure	503	{object}	health.Response
 //	@Router		/readyz [get]
-func (h *HealthHandler) Readiness(c *gin.Context) {
+func (h *Handler) Readiness(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), h.timeout)
 	defer cancel()
 
@@ -89,8 +90,8 @@ func (h *HealthHandler) Readiness(c *gin.Context) {
 	wg.Wait()
 
 	if !healthy {
-		c.JSON(http.StatusServiceUnavailable, HealthResponse{Status: statusNotReady, Checks: results})
+		c.JSON(http.StatusServiceUnavailable, Response{Status: statusNotReady, Checks: results})
 		return
 	}
-	c.JSON(http.StatusOK, HealthResponse{Status: statusReady, Checks: results})
+	c.JSON(http.StatusOK, Response{Status: statusReady, Checks: results})
 }

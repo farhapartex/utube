@@ -1,4 +1,4 @@
-package database
+package postgres
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"gorm.io/driver/postgres"
+	gormpostgres "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -64,14 +64,14 @@ func NewSQL(ctx context.Context, cfg Config) (*sql.DB, error) {
 	return sqlDB, nil
 }
 
-// NewPostgres wraps the pooled connection from NewSQL with GORM.
-func NewPostgres(ctx context.Context, cfg Config, log *slog.Logger) (*gorm.DB, error) {
+// NewGORM wraps the pooled connection from NewSQL with GORM.
+func NewGORM(ctx context.Context, cfg Config, log *slog.Logger) (*gorm.DB, error) {
 	sqlDB, err := NewSQL(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
+	db, err := gorm.Open(gormpostgres.New(gormpostgres.Config{Conn: sqlDB}), &gorm.Config{
 		Logger: gormlogger.NewSlogLogger(log, gormlogger.Config{
 			SlowThreshold:             cfg.SlowThreshold,
 			LogLevel:                  gormlogger.Warn,

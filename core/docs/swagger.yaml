@@ -1,6 +1,6 @@
 basePath: /api/v1
 definitions:
-  handler.HealthResponse:
+  health.Response:
     properties:
       checks:
         additionalProperties:
@@ -24,7 +24,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/handler.HealthResponse'
+            $ref: '#/definitions/health.Response'
       summary: Liveness probe
       tags:
       - health
@@ -36,11 +36,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/handler.HealthResponse'
+            $ref: '#/definitions/health.Response'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/handler.HealthResponse'
+            $ref: '#/definitions/health.Response'
       summary: Readiness probe
       tags:
       - health

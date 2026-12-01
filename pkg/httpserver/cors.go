@@ -1,18 +1,15 @@
-package middleware
+package httpserver
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
-	"github.com/farhapartex/utube/core/internal/config"
+	"github.com/farhapartex/utube/pkg/config"
 )
 
-const wildcardOrigin = "*"
-
-func CORS(cfg config.CORSConfig) (gin.HandlerFunc, error) {
+func newCORS(cfg config.CORS) (gin.HandlerFunc, error) {
 	c := cors.Config{
 		AllowMethods:     cfg.AllowedMethods,
 		AllowHeaders:     cfg.AllowedHeaders,
@@ -21,7 +18,7 @@ func CORS(cfg config.CORSConfig) (gin.HandlerFunc, error) {
 		MaxAge:           cfg.MaxAge,
 	}
 
-	if slices.Contains(cfg.AllowedOrigins, wildcardOrigin) {
+	if cfg.AllowsAnyOrigin() {
 		c.AllowAllOrigins = true
 	} else {
 		c.AllowOrigins = cfg.AllowedOrigins

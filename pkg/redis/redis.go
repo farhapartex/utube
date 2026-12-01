@@ -1,11 +1,11 @@
-package cache
+package redis
 
 import (
 	"context"
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 type Config struct {
@@ -19,8 +19,8 @@ type Config struct {
 	WriteTimeout time.Duration
 }
 
-func NewRedis(ctx context.Context, cfg Config) (*redis.Client, error) {
-	client := redis.NewClient(&redis.Options{
+func New(ctx context.Context, cfg Config) (*goredis.Client, error) {
+	client := goredis.NewClient(&goredis.Options{
 		Addr:         cfg.Addr,
 		Password:     cfg.Password,
 		DB:           cfg.DB,

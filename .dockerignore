@@ -1,0 +1,15 @@
+.git
+**/.gitignore
+**/.dockerignore
+**/Dockerfile
+**/.env
+**/.env.*
+**/bin/
+**/coverage.out
+**/coverage.html
+**/*.test
+**/*.md
+core/docs/
+docker-compose.yml
+go.work
+go.work.sum
