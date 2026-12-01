@@ -2,8 +2,6 @@ package domain
 
 import (
 	"database/sql/driver"
-	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/farhapartex/utube/pkg/postgres"
@@ -42,23 +40,11 @@ type Renditions []Rendition
 
 func (r Renditions) Value() (driver.Value, error) {
 	if r == nil {
-		return []byte("[]"), nil
+		r = Renditions{}
 	}
-	return json.Marshal(r)
+	return postgres.JSONValue(r)
 }
 
 func (r *Renditions) Scan(src any) error {
-	var data []byte
-	switch v := src.(type) {
-	case []byte:
-		data = v
-	case string:
-		data = []byte(v)
-	case nil:
-		*r = Renditions{}
-		return nil
-	default:
-		return errors.New("renditions: unsupported database type")
-	}
-	return json.Unmarshal(data, r)
+	return postgres.ScanJSON(src, r)
 }

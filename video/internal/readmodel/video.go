@@ -1,8 +1,10 @@
 package readmodel
 
 import (
+	"database/sql/driver"
 	"time"
 
+	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/video/internal/domain"
 )
 
@@ -15,12 +17,10 @@ type Video struct {
 	ChannelHandle string `gorm:"type:varchar(30);not null"`
 	ChannelName   string `gorm:"type:varchar(100);not null"`
 
-	Title       string `gorm:"type:varchar(100);not null"`
-	Description string `gorm:"type:text;not null;default:''"`
+	// Metadata is what viewers see about the video; it is JSONB so new fields need no migration.
+	Metadata VideoMetadata `gorm:"type:jsonb;not null"`
 
 	MasterManifestKey string            `gorm:"type:varchar(512);not null"`
-	ThumbnailKey      string            `gorm:"type:varchar(512);not null;default:''"`
-	DurationMs        int64             `gorm:"not null"`
 	Renditions        domain.Renditions `gorm:"type:jsonb;not null;default:'[]'"`
 	// PublishedAt is when processing finished; channel listings sort by it.
 	PublishedAt time.Time `gorm:"not null;index:idx_videos_channel_published,priority:2,sort:desc"`
@@ -33,4 +33,20 @@ type Video struct {
 
 func (Video) TableName() string {
 	return "videos"
+}
+
+// VideoMetadata is stored in the videos.metadata JSONB column.
+type VideoMetadata struct {
+	Title        string `json:"title"`
+	Description  string `json:"description"`
+	ThumbnailKey string `json:"thumbnail_key"`
+	DurationMs   int64  `json:"duration_ms"`
+}
+
+func (m VideoMetadata) Value() (driver.Value, error) {
+	return postgres.JSONValue(m)
+}
+
+func (m *VideoMetadata) Scan(src any) error {
+	return postgres.ScanJSON(src, m)
 }
