@@ -1,0 +1,14 @@
+You're all set, {{.Name}}!
+
+Your account is active. Here is how to get started:
+
+- Set up your channel and profile picture
+- Upload your first video
+- Subscribe to channels you love to fill your feed
+
+Log in to {{.AppName}}:
+{{.LoginURL}}
+
+Account activated on {{.ActivatedAt.Format "January 2, 2006"}}.
+
+{{.AppName}}

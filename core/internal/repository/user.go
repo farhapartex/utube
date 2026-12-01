@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -28,6 +29,20 @@ func (r *UserRepository) Create(ctx context.Context, u *domain.User) error {
 	}
 	if err != nil {
 		return fmt.Errorf("users: create: %w", err)
+	}
+	return nil
+}
+
+func (r *UserRepository) Activate(ctx context.Context, id int64, at time.Time) error {
+	res := postgres.Conn(ctx, r.db).
+		Model(&domain.User{}).
+		Where("id = ?", id).
+		Updates(map[string]any{"is_active": true, "activated_at": at})
+	if res.Error != nil {
+		return fmt.Errorf("users: activate: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrUserNotFound
 	}
 	return nil
 }

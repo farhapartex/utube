@@ -1,0 +1,12 @@
+Confirm your email, {{.Name}}
+
+Thanks for signing up. Activate your account to start uploading videos, subscribing to channels and joining the conversation.
+
+Activate your account:
+{{.ActivationURL}}
+
+This link expires on {{.ExpiresAt.Format "January 2, 2006 at 15:04 MST"}} and can be used once.
+
+If you did not create this account, you can ignore this email.
+
+{{.AppName}}

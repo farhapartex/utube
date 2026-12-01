@@ -7,6 +7,7 @@ func Models() []any {
 	return []any{
 		&User{},
 		&AuthSession{},
+		&EmailVerificationToken{},
 		&outbox.Event{},
 	}
 }

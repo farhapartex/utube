@@ -15,8 +15,9 @@ import (
 	"github.com/farhapartex/utube/pkg/httpserver"
 )
 
-type Signupper interface {
+type AuthUseCases interface {
 	Signup(ctx context.Context, in service.SignupInput) (*domain.User, error)
+	Activate(ctx context.Context, rawToken string) (service.ActivationResult, error)
 }
 
 type SignupRequest struct {
@@ -40,25 +41,35 @@ func (r *SignupRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-const signupSuccessMessage = "Your account is created, check your email to activate it"
+type ActivateRequest struct {
+	// raw tokens are 43 characters; the cap rejects junk before it reaches the database
+	Token string `json:"token" binding:"required,max=128" example:"kX9fG2q7Lm0vR4sT8wY1zA3bC5dE6fH9jK2nP4qS7uV"`
+}
+
+const (
+	signupSuccessMessage    = "Your account is created, check your email to activate it"
+	activatedMessage        = "Your account is activated, you can now log in"
+	alreadyActivatedMessage = "Your account is already activated, you can log in"
+)
 
 type AuthHandler struct {
-	auth Signupper
+	auth AuthUseCases
 	log  *slog.Logger
 }
 
-func NewAuthHandler(auth Signupper, log *slog.Logger) *AuthHandler {
+func NewAuthHandler(auth AuthUseCases, log *slog.Logger) *AuthHandler {
 	return &AuthHandler{auth: auth, log: log}
 }
 
 func (h *AuthHandler) Register(r gin.IRouter) {
 	r.POST("/auth/signup", h.Signup)
+	r.POST("/auth/activate", h.Activate)
 }
 
 // Signup godoc
 //
 //	@Summary		Register a new user
-//	@Description	Creates the account and queues a core.user_signup event; the notification service sends the welcome email.
+//	@Description	Creates an inactive account and queues a core.user_signup event; the notification service emails the activation link.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -89,4 +100,42 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 
 	h.log.InfoContext(ctx, "user signed up", "user_id", user.ID)
 	httpserver.Respond(c, http.StatusCreated, httpserver.MessageData{Message: signupSuccessMessage})
+}
+
+// Activate godoc
+//
+//	@Summary		Activate an account
+//	@Description	Consumes the token from the activation email. Repeating a used link succeeds without side effects.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		ActivateRequest	true	"Token from the activation link"
+//	@Success		200		{object}	httpserver.Response[httpserver.MessageData]
+//	@Failure		400		{object}	httpserver.ErrorResponse
+//	@Failure		500		{object}	httpserver.ErrorResponse
+//	@Router			/auth/activate [post]
+func (h *AuthHandler) Activate(c *gin.Context) {
+	var req ActivateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpserver.RespondError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx := c.Request.Context()
+	result, err := h.auth.Activate(ctx, strings.TrimSpace(req.Token))
+	switch {
+	case errors.Is(err, domain.ErrInvalidActivationToken), errors.Is(err, domain.ErrActivationTokenExpired):
+		httpserver.RespondError(c, http.StatusBadRequest, err.Error())
+		return
+	case err != nil:
+		h.log.ErrorContext(ctx, "activation failed", "error", err)
+		httpserver.RespondError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	message := activatedMessage
+	if result == service.ActivationAlreadyDone {
+		message = alreadyActivatedMessage
+	}
+	httpserver.Respond(c, http.StatusOK, httpserver.MessageData{Message: message})
 }

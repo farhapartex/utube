@@ -1,5 +1,16 @@
 basePath: /api/v1
 definitions:
+  handler.ActivateRequest:
+    properties:
+      token:
+        description: raw tokens are 43 characters; the cap rejects junk before it
+          reaches the database
+        example: kX9fG2q7Lm0vR4sT8wY1zA3bC5dE6fH9jK2nP4qS7uV
+        maxLength: 128
+        type: string
+    required:
+    - token
+    type: object
   handler.PublishedEventResponse:
     properties:
       event_id:
@@ -77,12 +88,43 @@ info:
   title: U-tube Core API
   version: "1.0"
 paths:
+  /auth/activate:
+    post:
+      consumes:
+      - application/json
+      description: Consumes the token from the activation email. Repeating a used
+        link succeeds without side effects.
+      parameters:
+      - description: Token from the activation link
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ActivateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpserver.Response-httpserver_MessageData'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      summary: Activate an account
+      tags:
+      - auth
   /auth/signup:
     post:
       consumes:
       - application/json
-      description: Creates the account and queues a core.user_signup event; the notification
-        service sends the welcome email.
+      description: Creates an inactive account and queues a core.user_signup event;
+        the notification service emails the activation link.
       parameters:
       - description: New user
         in: body

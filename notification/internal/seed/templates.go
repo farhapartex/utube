@@ -36,14 +36,24 @@ func define[T any](spec domain.TemplateSpec[T], dir, name, description string, s
 	}
 }
 
+var sampleTime = time.Date(2026, time.January, 15, 10, 0, 0, 0, time.UTC)
+
 var definitions = []definition{
-	define(domain.AccountRegistered, "account_registered",
-		"Account registered", "Sent to a user right after signup.",
-		domain.AccountRegisteredData{
-			Name:     "Jane Doe",
-			Email:    "jane@example.com",
-			AppName:  "U-tube",
-			JoinedAt: time.Date(2026, time.January, 15, 10, 0, 0, 0, time.UTC),
+	define(domain.VerifyEmail, "verify_email",
+		"Verify email", "Sent right after signup with the single-use activation link.",
+		domain.VerifyEmailData{
+			Name:          "Jane Doe",
+			AppName:       "U-tube",
+			ActivationURL: "http://localhost:3000/activate?token=sample",
+			ExpiresAt:     sampleTime.Add(24 * time.Hour),
+		}),
+	define(domain.AccountActivated, "account_activated",
+		"Account activated", "Onboarding email sent once the account is activated.",
+		domain.AccountActivatedData{
+			Name:        "Jane Doe",
+			AppName:     "U-tube",
+			LoginURL:    "http://localhost:3000/login",
+			ActivatedAt: sampleTime,
 		}),
 }
 

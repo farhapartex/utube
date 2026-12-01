@@ -82,8 +82,10 @@ func run() error {
 	authService := service.NewAuthService(
 		postgres.NewTxManager(db),
 		repository.NewUserRepository(db),
+		repository.NewEmailVerificationTokenRepository(db),
 		outbox.NewWriter(db, cfg.App.Name),
 		password.NewHasher(password.DefaultParams),
+		cfg.Auth,
 	)
 	relay := outbox.NewRelay(db, producer, cfg.Outbox, log)
 

@@ -3,6 +3,7 @@ package config
 import (
 	"time"
 
+	"github.com/farhapartex/utube/core/internal/service"
 	sharedconfig "github.com/farhapartex/utube/pkg/config"
 	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/outbox"
@@ -21,6 +22,7 @@ type Config struct {
 	Redis    redis.Config
 	Kafka    kafka.Config
 	Outbox   outbox.RelayConfig
+	Auth     service.AuthConfig
 }
 
 func Load() (*Config, error) {
@@ -54,6 +56,9 @@ func Load() (*Config, error) {
 			DialTimeout:  l.Duration("REDIS_DIAL_TIMEOUT", 5*time.Second),
 			ReadTimeout:  l.Duration("REDIS_READ_TIMEOUT", 3*time.Second),
 			WriteTimeout: l.Duration("REDIS_WRITE_TIMEOUT", 3*time.Second),
+		},
+		Auth: service.AuthConfig{
+			ActivationTokenTTL: l.Duration("ACTIVATION_TOKEN_TTL", 24*time.Hour),
 		},
 		Outbox: outbox.RelayConfig{
 			PollInterval:    l.Duration("OUTBOX_POLL_INTERVAL", 500*time.Millisecond),

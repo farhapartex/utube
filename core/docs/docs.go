@@ -15,9 +15,55 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/auth/activate": {
+            "post": {
+                "description": "Consumes the token from the activation email. Repeating a used link succeeds without side effects.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Activate an account",
+                "parameters": [
+                    {
+                        "description": "Token from the activation link",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ActivateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.Response-httpserver_MessageData"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/signup": {
             "post": {
-                "description": "Creates the account and queues a core.user_signup event; the notification service sends the welcome email.",
+                "description": "Creates an inactive account and queues a core.user_signup event; the notification service emails the activation link.",
                 "consumes": [
                     "application/json"
                 ],
@@ -147,6 +193,20 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "handler.ActivateRequest": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "token": {
+                    "description": "raw tokens are 43 characters; the cap rejects junk before it reaches the database",
+                    "type": "string",
+                    "maxLength": 128,
+                    "example": "kX9fG2q7Lm0vR4sT8wY1zA3bC5dE6fH9jK2nP4qS7uV"
+                }
+            }
+        },
         "handler.PublishedEventResponse": {
             "type": "object",
             "properties": {

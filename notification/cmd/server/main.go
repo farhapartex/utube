@@ -13,6 +13,7 @@ import (
 	"github.com/farhapartex/utube/notification/internal/config"
 	"github.com/farhapartex/utube/notification/internal/consumer"
 	"github.com/farhapartex/utube/notification/internal/email"
+	"github.com/farhapartex/utube/notification/internal/links"
 	"github.com/farhapartex/utube/notification/internal/render"
 	"github.com/farhapartex/utube/notification/internal/repository"
 	"github.com/farhapartex/utube/notification/internal/seed"
@@ -72,7 +73,11 @@ func run() error {
 	publisher := events.NewPublisher(producer, cfg.App.Name)
 
 	emailService := service.NewEmailService(templates, render.NewRenderer(), email.NewQueue(publisher))
-	userEvents := service.NewUserEventService(emailService, cfg.Email.BrandName)
+	linkBuilder, err := links.NewBuilder(cfg.Email.UIBaseURL)
+	if err != nil {
+		return err
+	}
+	userEvents := service.NewUserEventService(emailService, linkBuilder, cfg.Email.BrandName)
 
 	eventConsumer, err := kafka.NewConsumer(startupCtx, kafka.ConsumerConfig{
 		Config: cfg.Kafka.Config,

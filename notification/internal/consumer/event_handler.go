@@ -10,6 +10,7 @@ import (
 
 type UserEvents interface {
 	OnSignup(ctx context.Context, eventID string, p events.UserSignupPayload) error
+	OnActivated(ctx context.Context, eventID string, p events.UserActivatedPayload) error
 }
 
 type eventFunc func(ctx context.Context, e events.Envelope, log *slog.Logger) error
@@ -25,6 +26,7 @@ func NewEventHandler(users UserEvents, log *slog.Logger) *EventHandler {
 	h.routes = map[string]eventFunc{
 		events.TypeNotificationTest: handleTest,
 		events.TypeUserSignup:       handleUserSignup(users),
+		events.TypeUserActivated:    handleUserActivated(users),
 	}
 	return h
 }
@@ -76,7 +78,21 @@ func handleUserSignup(users UserEvents) eventFunc {
 		if err := users.OnSignup(ctx, e.ID, payload); err != nil {
 			return err
 		}
-		log.InfoContext(ctx, "account registered email queued", "user_id", payload.UserID)
+		log.InfoContext(ctx, "verify email queued", "user_id", payload.UserID)
+		return nil
+	}
+}
+
+func handleUserActivated(users UserEvents) eventFunc {
+	return func(ctx context.Context, e events.Envelope, log *slog.Logger) error {
+		payload, err := events.DecodePayload[events.UserActivatedPayload](e)
+		if err != nil {
+			return err
+		}
+		if err := users.OnActivated(ctx, e.ID, payload); err != nil {
+			return err
+		}
+		log.InfoContext(ctx, "onboarding email queued", "user_id", payload.UserID)
 		return nil
 	}
 }
