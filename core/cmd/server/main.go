@@ -8,12 +8,13 @@ import (
 	"syscall"
 	"time"
 
+	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
-	"github.com/farhapartex/utube/core/internal/handler"
-	"github.com/farhapartex/utube/core/internal/server"
-	"github.com/farhapartex/utube/core/pkg/cache"
-	"github.com/farhapartex/utube/core/pkg/database"
-	"github.com/farhapartex/utube/core/pkg/logger"
+	"github.com/farhapartex/utube/pkg/health"
+	"github.com/farhapartex/utube/pkg/httpserver"
+	"github.com/farhapartex/utube/pkg/logger"
+	"github.com/farhapartex/utube/pkg/postgres"
+	"github.com/farhapartex/utube/pkg/redis"
 )
 
 const (
@@ -38,7 +39,7 @@ func run() error {
 		return err
 	}
 
-	log := logger.New(cfg.App.LogLevel, cfg.IsProduction()).With("service", cfg.App.Name)
+	log := logger.New(cfg.App.LogLevel, cfg.App.IsProduction()).With("service", cfg.App.Name)
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -47,44 +48,34 @@ func run() error {
 	startupCtx, cancelStartup := context.WithTimeout(ctx, startupTimeout)
 	defer cancelStartup()
 
-	db, err := database.NewPostgres(startupCtx, cfg.Postgres, log)
+	db, err := postgres.NewGORM(startupCtx, cfg.Postgres, log)
 	if err != nil {
 		return err
 	}
-	defer closeWithLog(log, "postgres", func() error { return database.Close(db) })
+	defer closeWithLog(log, "postgres", func() error { return postgres.Close(db) })
 
-	rdb, err := cache.NewRedis(startupCtx, cfg.Redis)
+	rdb, err := redis.New(startupCtx, cfg.Redis)
 	if err != nil {
 		return err
 	}
 	defer closeWithLog(log, "redis", rdb.Close)
 
-	healthHandler := handler.NewHealthHandler(log, readinessTimeout, map[string]handler.CheckFunc{
-		"postgres": func(ctx context.Context) error { return database.Ping(ctx, db) },
+	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
+		"postgres": func(ctx context.Context) error { return postgres.Ping(ctx, db) },
 		"redis":    func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
 	})
 
-	httpServer, err := server.NewHTTPServer(cfg, log, healthHandler)
+	server, err := httpserver.New(httpserver.Config{
+		HTTP:       cfg.HTTP,
+		CORS:       cfg.CORS,
+		Swagger:    cfg.Swagger,
+		Production: cfg.App.IsProduction(),
+	}, log, healthHandler)
 	if err != nil {
 		return err
 	}
 
-	errCh := make(chan error, 1)
-
-	go func() {
-		errCh <- httpServer.Start()
-	}()
-
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
-	defer cancel()
-
-	return httpServer.Shutdown(shutdownCtx)
+	return server.Run(ctx)
 }
 
 func closeWithLog(log *slog.Logger, name string, closeFn func() error) {

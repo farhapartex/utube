@@ -1,0 +1,106 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+
+	"github.com/farhapartex/utube/pkg/config"
+)
+
+const DefaultBasePath = "/api/v1"
+
+// Registrar is implemented by handlers that mount their routes under the API base path.
+type Registrar interface {
+	Register(r gin.IRouter)
+}
+
+type Config struct {
+	HTTP       config.HTTP
+	CORS       config.CORS
+	Swagger    config.Swagger
+	Production bool
+	BasePath   string
+}
+
+type Server struct {
+	srv             *http.Server
+	shutdownTimeout time.Duration
+	log             *slog.Logger
+}
+
+func New(cfg Config, log *slog.Logger, registrars ...Registrar) (*Server, error) {
+	if cfg.Production {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	engine := gin.New()
+	engine.Use(gin.Recovery())
+
+	if cfg.CORS.Enabled() {
+		corsMiddleware, err := newCORS(cfg.CORS)
+		if err != nil {
+			return nil, err
+		}
+		engine.Use(corsMiddleware)
+		log.Info("cors enabled", "origins", cfg.CORS.AllowedOrigins)
+	}
+
+	// the service must blank-import its generated docs package for this route to serve a spec
+	if cfg.Swagger.Enabled {
+		engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
+
+	basePath := cfg.BasePath
+	if basePath == "" {
+		basePath = DefaultBasePath
+	}
+	api := engine.Group(basePath)
+	for _, r := range registrars {
+		r.Register(api)
+	}
+
+	return &Server{
+		srv: &http.Server{
+			Addr:         cfg.HTTP.Addr(),
+			Handler:      engine,
+			ReadTimeout:  cfg.HTTP.ReadTimeout,
+			WriteTimeout: cfg.HTTP.WriteTimeout,
+			IdleTimeout:  cfg.HTTP.IdleTimeout,
+		},
+		shutdownTimeout: cfg.HTTP.ShutdownTimeout,
+		log:             log,
+	}, nil
+}
+
+// Run serves until ctx is cancelled, then shuts down gracefully within the configured timeout.
+func (s *Server) Run(ctx context.Context) error {
+	errCh := make(chan error, 1)
+
+	go func() {
+		s.log.Info("http server starting", "addr", s.srv.Addr)
+		if err := s.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
+	defer cancel()
+
+	s.log.Info("http server shutting down")
+	return s.srv.Shutdown(shutdownCtx)
+}

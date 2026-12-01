@@ -28,7 +28,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     }
                 }
@@ -47,13 +47,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     }
                 }
@@ -61,7 +61,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "handler.HealthResponse": {
+        "health.Response": {
             "type": "object",
             "properties": {
                 "checks": {

@@ -1,48 +1,19 @@
 -include .env
 export
 
-APP_NAME   := core
-BIN_DIR    := bin
-MAIN_PKG   := ./cmd/server
+APP_NAME    := core
 MIGRATE_PKG := ./cmd/migrate
-ATLAS_ENV  ?= local
+ATLAS_ENV   ?= local
 
-.PHONY: help run build test cover lint fmt vet tidy clean swagger migrate-diff migrate-new migrate-hash migrate-lint migrate-up migrate-down migrate-status
+include ../make/go-service.mk
 
-help:
-	@grep -E '^[a-zA-Z_-]+:' $(MAKEFILE_LIST) | cut -d: -f1 | sort
+.PHONY: swagger migrate-diff migrate-new migrate-hash migrate-lint migrate-up migrate-down migrate-status
 
-run: swagger
-	go run $(MAIN_PKG)
-
-build: swagger
-	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $(BIN_DIR)/$(APP_NAME) $(MAIN_PKG)
-
-test:
-	go test -race -count=1 ./...
-
-cover:
-	go test -race -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out -o coverage.html
-
-lint:
-	golangci-lint run ./...
-
-fmt:
-	gofmt -s -w .
-
-vet:
-	go vet ./...
-
-tidy:
-	go mod tidy
-
-clean:
-	rm -rf $(BIN_DIR) coverage.out coverage.html
+run build: swagger
 
 swagger:
 	go tool swag fmt
-	go tool swag init -g cmd/server/main.go -o docs --parseInternal
+	go tool swag init -g cmd/server/main.go -d ./,../pkg/health -o docs --parseInternal
 
 # usage: make migrate-diff name=create_users
 migrate-diff:

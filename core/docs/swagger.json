@@ -21,7 +21,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     }
                 }
@@ -40,13 +40,13 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/handler.HealthResponse"
+                            "$ref": "#/definitions/health.Response"
                         }
                     }
                 }
@@ -54,7 +54,7 @@
         }
     },
     "definitions": {
-        "handler.HealthResponse": {
+        "health.Response": {
             "type": "object",
             "properties": {
                 "checks": {

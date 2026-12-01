@@ -13,8 +13,8 @@ import (
 	"github.com/farhapartex/utube/core/internal/config"
 	"github.com/farhapartex/utube/core/internal/migrator"
 	"github.com/farhapartex/utube/core/migrations"
-	"github.com/farhapartex/utube/core/pkg/database"
-	"github.com/farhapartex/utube/core/pkg/logger"
+	"github.com/farhapartex/utube/pkg/logger"
+	"github.com/farhapartex/utube/pkg/postgres"
 )
 
 const usage = "usage: migrate up|down|status"
@@ -46,13 +46,13 @@ func run() error {
 		return err
 	}
 
-	log := logger.New(cfg.App.LogLevel, cfg.IsProduction()).With("service", cfg.App.Name, "component", "migrate")
+	log := logger.New(cfg.App.LogLevel, cfg.App.IsProduction()).With("service", cfg.App.Name, "component", "migrate")
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.NewSQL(ctx, cfg.Postgres)
+	db, err := postgres.NewSQL(ctx, cfg.Postgres)
 	if err != nil {
 		return err
 	}

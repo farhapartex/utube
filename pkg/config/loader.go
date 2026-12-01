@@ -9,25 +9,32 @@ import (
 	"time"
 )
 
-// envLoader reads typed environment variables and collects every parse error,
+// Loader reads typed environment variables and collects every error,
 // so a misconfigured service reports all bad values at once.
-type envLoader struct {
+type Loader struct {
 	errs []error
 }
 
-func (l *envLoader) Err() error {
+func (l *Loader) Err() error {
 	return errors.Join(l.errs...)
 }
 
-func (l *envLoader) string(key, fallback string) string {
+// Check records a validation error found while assembling a config section.
+func (l *Loader) Check(err error) {
+	if err != nil {
+		l.errs = append(l.errs, err)
+	}
+}
+
+func (l *Loader) String(key, fallback string) string {
 	if v, ok := os.LookupEnv(key); ok && v != "" {
 		return v
 	}
 	return fallback
 }
 
-// strings parses a comma-separated list, trimming spaces and dropping empty items.
-func (l *envLoader) strings(key string, fallback []string) []string {
+// Strings parses a comma-separated list, trimming spaces and dropping empty items.
+func (l *Loader) Strings(key string, fallback []string) []string {
 	v, ok := os.LookupEnv(key)
 	if !ok || strings.TrimSpace(v) == "" {
 		return fallback
@@ -41,19 +48,19 @@ func (l *envLoader) strings(key string, fallback []string) []string {
 	return out
 }
 
-func (l *envLoader) int(key string, fallback int) int {
+func (l *Loader) Int(key string, fallback int) int {
 	return parse(l, key, fallback, strconv.Atoi)
 }
 
-func (l *envLoader) bool(key string, fallback bool) bool {
+func (l *Loader) Bool(key string, fallback bool) bool {
 	return parse(l, key, fallback, strconv.ParseBool)
 }
 
-func (l *envLoader) duration(key string, fallback time.Duration) time.Duration {
+func (l *Loader) Duration(key string, fallback time.Duration) time.Duration {
 	return parse(l, key, fallback, time.ParseDuration)
 }
 
-func parse[T any](l *envLoader, key string, fallback T, fn func(string) (T, error)) T {
+func parse[T any](l *Loader, key string, fallback T, fn func(string) (T, error)) T {
 	v, ok := os.LookupEnv(key)
 	if !ok || v == "" {
 		return fallback
