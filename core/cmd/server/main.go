@@ -10,6 +10,7 @@ import (
 
 	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
+	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/logger"
@@ -52,13 +53,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer closeWithLog(log, "postgres", func() error { return postgres.Close(db) })
+	defer closer.Close(log, "postgres", func() error { return postgres.Close(db) })
 
 	rdb, err := redis.New(startupCtx, cfg.Redis)
 	if err != nil {
 		return err
 	}
-	defer closeWithLog(log, "redis", rdb.Close)
+	defer closer.Close(log, "redis", rdb.Close)
 
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"postgres": func(ctx context.Context) error { return postgres.Ping(ctx, db) },
@@ -76,10 +77,4 @@ func run() error {
 	}
 
 	return server.Run(ctx)
-}
-
-func closeWithLog(log *slog.Logger, name string, closeFn func() error) {
-	if err := closeFn(); err != nil {
-		log.Error("failed to close resource", "resource", name, "error", err)
-	}
 }

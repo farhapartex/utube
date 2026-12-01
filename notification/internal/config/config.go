@@ -1,24 +1,40 @@
 package config
 
 import (
+	"time"
+
 	sharedconfig "github.com/farhapartex/utube/pkg/config"
+	"github.com/farhapartex/utube/pkg/mongo"
 )
 
 const serviceName = "notification"
 
 type Config struct {
-	App  sharedconfig.App
-	HTTP sharedconfig.HTTP
-	CORS sharedconfig.CORS
+	App   sharedconfig.App
+	HTTP  sharedconfig.HTTP
+	CORS  sharedconfig.CORS
+	Mongo mongo.Config
 }
 
 func Load() (*Config, error) {
 	var l sharedconfig.Loader
 
+	app := sharedconfig.LoadApp(&l, serviceName)
+
 	cfg := &Config{
-		App:  sharedconfig.LoadApp(&l, serviceName),
+		App:  app,
 		HTTP: sharedconfig.LoadHTTP(&l),
 		CORS: sharedconfig.LoadCORS(&l),
+		Mongo: mongo.Config{
+			URI:                    l.String("MONGO_URI", "mongodb://localhost:27017"),
+			Database:               l.String("MONGO_DB", "utube_notification"),
+			AppName:                app.Name,
+			MaxPoolSize:            l.Uint64("MONGO_MAX_POOL_SIZE", 50),
+			MinPoolSize:            l.Uint64("MONGO_MIN_POOL_SIZE", 5),
+			MaxConnIdleTime:        l.Duration("MONGO_MAX_CONN_IDLE_TIME", 5*time.Minute),
+			ConnectTimeout:         l.Duration("MONGO_CONNECT_TIMEOUT", 10*time.Second),
+			ServerSelectionTimeout: l.Duration("MONGO_SERVER_SELECTION_TIMEOUT", 5*time.Second),
+		},
 	}
 
 	if err := l.Err(); err != nil {

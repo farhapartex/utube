@@ -9,12 +9,17 @@ import (
 	"time"
 
 	"github.com/farhapartex/utube/notification/internal/config"
+	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/logger"
+	"github.com/farhapartex/utube/pkg/mongo"
 )
 
-const readinessTimeout = 2 * time.Second
+const (
+	startupTimeout   = 10 * time.Second
+	readinessTimeout = 2 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -35,8 +40,18 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// readiness checks are added here as dependencies (mongo, kafka) are wired in
-	healthHandler := health.NewHandler(log, readinessTimeout, nil)
+	startupCtx, cancelStartup := context.WithTimeout(ctx, startupTimeout)
+	defer cancelStartup()
+
+	db, err := mongo.New(startupCtx, cfg.Mongo)
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "mongo", func() error { return mongo.Close(db) })
+
+	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
+		"mongo": func(ctx context.Context) error { return mongo.Ping(ctx, db) },
+	})
 
 	server, err := httpserver.New(httpserver.Config{
 		HTTP:       cfg.HTTP,
