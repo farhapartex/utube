@@ -43,7 +43,7 @@ func (h *NotificationHandler) Register(r gin.IRouter) {
 //	@Tags			notifications
 //	@Produce		json
 //	@Param			message	query		string	false	"Message carried in the event payload"
-//	@Success		202		{object}	PublishedEventResponse
+//	@Success		202		{object}	httpserver.Response[PublishedEventResponse]
 //	@Failure		503		{object}	httpserver.ErrorResponse
 //	@Router			/notifications/test [get]
 func (h *NotificationHandler) SendTest(c *gin.Context) {
@@ -57,12 +57,12 @@ func (h *NotificationHandler) respondPublished(c *gin.Context, envelope events.E
 	ctx := c.Request.Context()
 	if err != nil {
 		h.log.ErrorContext(ctx, "failed to publish event", "error", err)
-		c.JSON(http.StatusServiceUnavailable, httpserver.ErrorResponse{Error: "failed to publish event"})
+		httpserver.RespondError(c, http.StatusServiceUnavailable, "failed to publish event")
 		return
 	}
 
 	h.log.InfoContext(ctx, "event published", "event_id", envelope.ID, "type", envelope.Type)
-	c.JSON(http.StatusAccepted, PublishedEventResponse{
+	httpserver.Respond(c, http.StatusAccepted, PublishedEventResponse{
 		EventID: envelope.ID,
 		Type:    envelope.Type,
 		Topic:   events.TopicNotifications,

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -41,14 +40,7 @@ func (r *SignupRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-type UserResponse struct {
-	ID          int64      `json:"id" example:"42"`
-	Name        string     `json:"name" example:"Jane Doe"`
-	Email       string     `json:"email" example:"jane@example.com"`
-	JoinedAt    time.Time  `json:"joined_at" example:"2026-12-01T10:00:00Z"`
-	IsActive    bool       `json:"is_active" example:"false"`
-	ActivatedAt *time.Time `json:"activated_at" example:"2026-12-02T09:30:00Z"`
-}
+const signupSuccessMessage = "Your account is created, check your email to activate it"
 
 type AuthHandler struct {
 	auth Signupper
@@ -71,7 +63,7 @@ func (h *AuthHandler) Register(r gin.IRouter) {
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		SignupRequest	true	"New user"
-//	@Success		201		{object}	UserResponse
+//	@Success		201		{object}	httpserver.Response[httpserver.MessageData]
 //	@Failure		400		{object}	httpserver.ErrorResponse
 //	@Failure		409		{object}	httpserver.ErrorResponse
 //	@Failure		500		{object}	httpserver.ErrorResponse
@@ -79,7 +71,7 @@ func (h *AuthHandler) Register(r gin.IRouter) {
 func (h *AuthHandler) Signup(c *gin.Context) {
 	var req SignupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, httpserver.ErrorResponse{Error: err.Error()})
+		httpserver.RespondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -87,21 +79,14 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 	user, err := h.auth.Signup(ctx, service.SignupInput{Name: req.Name, Email: req.Email, Password: req.Password})
 	switch {
 	case errors.Is(err, domain.ErrEmailAlreadyExists):
-		c.JSON(http.StatusConflict, httpserver.ErrorResponse{Error: err.Error()})
+		httpserver.RespondError(c, http.StatusConflict, err.Error())
 		return
 	case err != nil:
 		h.log.ErrorContext(ctx, "signup failed", "error", err)
-		c.JSON(http.StatusInternalServerError, httpserver.ErrorResponse{Error: "internal server error"})
+		httpserver.RespondError(c, http.StatusInternalServerError, "internal server error")
 		return
 	}
 
 	h.log.InfoContext(ctx, "user signed up", "user_id", user.ID)
-	c.JSON(http.StatusCreated, UserResponse{
-		ID:          user.ID,
-		Name:        user.Name,
-		Email:       user.Email,
-		JoinedAt:    user.JoinedAt,
-		IsActive:    user.IsActive,
-		ActivatedAt: user.ActivatedAt,
-	})
+	httpserver.Respond(c, http.StatusCreated, httpserver.MessageData{Message: signupSuccessMessage})
 }

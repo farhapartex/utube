@@ -43,7 +43,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/handler.UserResponse"
+                            "$ref": "#/definitions/httpserver.Response-httpserver_MessageData"
                         }
                     },
                     "400": {
@@ -80,7 +80,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     }
                 }
@@ -108,7 +108,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/handler.PublishedEventResponse"
+                            "$ref": "#/definitions/httpserver.Response-handler_PublishedEventResponse"
                         }
                     },
                     "503": {
@@ -133,13 +133,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     }
                 }
@@ -191,35 +191,6 @@ const docTemplate = `{
                 }
             }
         },
-        "handler.UserResponse": {
-            "type": "object",
-            "properties": {
-                "activated_at": {
-                    "type": "string",
-                    "example": "2026-12-02T09:30:00Z"
-                },
-                "email": {
-                    "type": "string",
-                    "example": "jane@example.com"
-                },
-                "id": {
-                    "type": "integer",
-                    "example": 42
-                },
-                "is_active": {
-                    "type": "boolean",
-                    "example": false
-                },
-                "joined_at": {
-                    "type": "string",
-                    "example": "2026-12-01T10:00:00Z"
-                },
-                "name": {
-                    "type": "string",
-                    "example": "Jane Doe"
-                }
-            }
-        },
         "health.Response": {
             "type": "object",
             "properties": {
@@ -241,6 +212,39 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "something went wrong"
+                }
+            }
+        },
+        "httpserver.MessageData": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Your account is created, check your email to activate it"
+                }
+            }
+        },
+        "httpserver.Response-handler_PublishedEventResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/handler.PublishedEventResponse"
+                }
+            }
+        },
+        "httpserver.Response-health_Response": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/health.Response"
+                }
+            }
+        },
+        "httpserver.Response-httpserver_MessageData": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/httpserver.MessageData"
                 }
             }
         }

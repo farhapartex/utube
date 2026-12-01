@@ -85,8 +85,11 @@ func TestSignupResponses(t *testing.T) {
 			if tc.want == http.StatusInternalServerError && strings.Contains(w.Body.String(), "db down") {
 				t.Error("internal error details must not leak to the client")
 			}
-			if tc.want == http.StatusCreated && strings.Contains(w.Body.String(), "password") {
-				t.Error("response must not contain the password")
+			if tc.want == http.StatusCreated {
+				want := `{"data":{"message":"` + signupSuccessMessage + `"}}`
+				if w.Body.String() != want {
+					t.Errorf("body = %s, want %s", w.Body, want)
+				}
 			}
 		})
 	}

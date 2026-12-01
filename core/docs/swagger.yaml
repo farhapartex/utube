@@ -34,27 +34,6 @@ definitions:
     - name
     - password
     type: object
-  handler.UserResponse:
-    properties:
-      activated_at:
-        example: "2026-12-02T09:30:00Z"
-        type: string
-      email:
-        example: jane@example.com
-        type: string
-      id:
-        example: 42
-        type: integer
-      is_active:
-        example: false
-        type: boolean
-      joined_at:
-        example: "2026-12-01T10:00:00Z"
-        type: string
-      name:
-        example: Jane Doe
-        type: string
-    type: object
   health.Response:
     properties:
       checks:
@@ -70,6 +49,27 @@ definitions:
       error:
         example: something went wrong
         type: string
+    type: object
+  httpserver.MessageData:
+    properties:
+      message:
+        example: Your account is created, check your email to activate it
+        type: string
+    type: object
+  httpserver.Response-handler_PublishedEventResponse:
+    properties:
+      data:
+        $ref: '#/definitions/handler.PublishedEventResponse'
+    type: object
+  httpserver.Response-health_Response:
+    properties:
+      data:
+        $ref: '#/definitions/health.Response'
+    type: object
+  httpserver.Response-httpserver_MessageData:
+    properties:
+      data:
+        $ref: '#/definitions/httpserver.MessageData'
     type: object
 info:
   contact: {}
@@ -96,7 +96,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/handler.UserResponse'
+            $ref: '#/definitions/httpserver.Response-httpserver_MessageData'
         "400":
           description: Bad Request
           schema:
@@ -120,7 +120,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/health.Response'
+            $ref: '#/definitions/httpserver.Response-health_Response'
       summary: Liveness probe
       tags:
       - health
@@ -139,7 +139,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/handler.PublishedEventResponse'
+            $ref: '#/definitions/httpserver.Response-handler_PublishedEventResponse'
         "503":
           description: Service Unavailable
           schema:
@@ -155,11 +155,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/health.Response'
+            $ref: '#/definitions/httpserver.Response-health_Response'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/health.Response'
+            $ref: '#/definitions/httpserver.Response-health_Response'
       summary: Readiness probe
       tags:
       - health
