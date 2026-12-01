@@ -61,6 +61,52 @@
                 }
             }
         },
+        "/notifications/test/user-signup": {
+            "post": {
+                "description": "Publishes a core.user_signup event; the notification service sends the account registered email.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Publish a test user signup event",
+                "parameters": [
+                    {
+                        "description": "Simulated new user",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.TestUserSignupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/handler.PublishedEventResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/readyz": {
             "get": {
                 "produces": [
@@ -102,6 +148,30 @@
                 "type": {
                     "type": "string",
                     "example": "notification.test"
+                }
+            }
+        },
+        "handler.TestUserSignupRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "name",
+                "user_id"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "example": "jane@example.com"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Jane Doe"
+                },
+                "user_id": {
+                    "type": "integer",
+                    "example": 42
                 }
             }
         },

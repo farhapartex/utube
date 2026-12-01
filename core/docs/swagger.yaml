@@ -12,6 +12,24 @@ definitions:
         example: notification.test
         type: string
     type: object
+  handler.TestUserSignupRequest:
+    properties:
+      email:
+        example: jane@example.com
+        maxLength: 255
+        type: string
+      name:
+        example: Jane Doe
+        maxLength: 100
+        type: string
+      user_id:
+        example: 42
+        type: integer
+    required:
+    - email
+    - name
+    - user_id
+    type: object
   health.Response:
     properties:
       checks:
@@ -67,6 +85,37 @@ paths:
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
       summary: Publish a test notification event
+      tags:
+      - notifications
+  /notifications/test/user-signup:
+    post:
+      consumes:
+      - application/json
+      description: Publishes a core.user_signup event; the notification service sends
+        the account registered email.
+      parameters:
+      - description: Simulated new user
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.TestUserSignupRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/handler.PublishedEventResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      summary: Publish a test user signup event
       tags:
       - notifications
   /readyz:

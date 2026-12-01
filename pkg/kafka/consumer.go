@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -84,12 +85,13 @@ func (c *Consumer) Run(ctx context.Context) error {
 			c.log.Error("fetch failed", "topic", topic, "partition", partition, "error", err)
 		})
 
-		fetches.EachRecord(func(r *kgo.Record) {
-			msg := Message{Topic: r.Topic, Partition: r.Partition, Offset: r.Offset, Key: r.Key, Value: r.Value}
-			if err := c.handler(ctx, msg); err != nil {
-				c.log.Error("message handling failed", "topic", r.Topic, "partition", r.Partition, "offset", r.Offset, "error", err)
-			}
-		})
+		c.processBatch(ctx, fetches)
+
+		// a batch interrupted by shutdown is left uncommitted so it is redelivered, never lost
+		if ctx.Err() != nil {
+			c.log.Info("consumer stopped, uncommitted batch will be redelivered")
+			return nil
+		}
 
 		if err := c.client.CommitUncommittedOffsets(ctx); err != nil && ctx.Err() == nil {
 			c.log.Error("offset commit failed", "error", err)
@@ -98,6 +100,31 @@ func (c *Consumer) Run(ctx context.Context) error {
 		// rebalances are held during processing so a partition never moves mid-batch
 		c.client.AllowRebalance()
 	}
+}
+
+// processBatch handles each partition in its own goroutine: records keep their order within a
+// partition while partitions are processed in parallel.
+func (c *Consumer) processBatch(ctx context.Context, fetches kgo.Fetches) {
+	var wg sync.WaitGroup
+
+	fetches.EachPartition(func(p kgo.FetchTopicPartition) {
+		if len(p.Records) == 0 {
+			return
+		}
+		wg.Go(func() {
+			for _, r := range p.Records {
+				if ctx.Err() != nil {
+					return
+				}
+				msg := Message{Topic: r.Topic, Partition: r.Partition, Offset: r.Offset, Key: r.Key, Value: r.Value}
+				if err := c.handler(ctx, msg); err != nil {
+					c.log.Error("message handling failed", "topic", r.Topic, "partition", r.Partition, "offset", r.Offset, "error", err)
+				}
+			}
+		})
+	})
+
+	wg.Wait()
 }
 
 func (c *Consumer) Ping(ctx context.Context) error {

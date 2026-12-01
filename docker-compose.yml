@@ -80,6 +80,13 @@ services:
       CORS_ALLOW_CREDENTIALS: ${NOTIFICATION_CORS_ALLOW_CREDENTIALS:-false}
       MONGO_URI: mongodb://${NOTIFICATION_MONGO_USER:-root}:${NOTIFICATION_MONGO_PASSWORD:-root}@notification-mongo:27017/?authSource=admin
       MONGO_DB: ${NOTIFICATION_MONGO_DB:-utube_notification}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_TLS_POLICY: none
+      SMTP_FROM_ADDRESS: ${NOTIFICATION_SMTP_FROM_ADDRESS:-no-reply@utube.local}
+      SMTP_FROM_NAME: ${NOTIFICATION_SMTP_FROM_NAME:-U-tube}
+      EMAIL_MAX_ATTEMPTS: ${NOTIFICATION_EMAIL_MAX_ATTEMPTS:-3}
+      EMAIL_RETRY_BACKOFF: ${NOTIFICATION_EMAIL_RETRY_BACKOFF:-1s}
       <<: *kafka-client-env
     ports:
       - "${NOTIFICATION_HTTP_PORT:-8001}:8080"
@@ -195,6 +202,10 @@ services:
         set -e
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
           --topic notification.events --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+          --topic notification.email.send --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+          --topic notification.email.dlq --partitions 1 --replication-factor 1 --config retention.ms=2592000000
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
     depends_on:
       kafka:
@@ -214,6 +225,26 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+    networks:
+      - utube
+
+  # local SMTP server that catches every email; inbox UI on port 8025
+  mailpit:
+    image: axllent/mailpit:v1.33
+    container_name: utube-mailpit
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+      MP_MAX_MESSAGES: 5000
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks:
       - utube
 
