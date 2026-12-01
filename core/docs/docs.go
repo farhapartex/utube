@@ -15,6 +15,58 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/auth/signup": {
+            "post": {
+                "description": "Creates the account and queues a core.user_signup event; the notification service sends the welcome email.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Register a new user",
+                "parameters": [
+                    {
+                        "description": "New user",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.SignupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/handler.UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "produces": [
@@ -57,52 +109,6 @@ const docTemplate = `{
                         "description": "Accepted",
                         "schema": {
                             "$ref": "#/definitions/handler.PublishedEventResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/httpserver.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/notifications/test/user-signup": {
-            "post": {
-                "description": "Publishes a core.user_signup event; the notification service sends the account registered email.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "notifications"
-                ],
-                "summary": "Publish a test user signup event",
-                "parameters": [
-                    {
-                        "description": "Simulated new user",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/handler.TestUserSignupRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/handler.PublishedEventResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpserver.ErrorResponse"
                         }
                     },
                     "503": {
@@ -158,12 +164,12 @@ const docTemplate = `{
                 }
             }
         },
-        "handler.TestUserSignupRequest": {
+        "handler.SignupRequest": {
             "type": "object",
             "required": [
                 "email",
                 "name",
-                "user_id"
+                "password"
             ],
             "properties": {
                 "email": {
@@ -176,9 +182,33 @@ const docTemplate = `{
                     "maxLength": 100,
                     "example": "Jane Doe"
                 },
-                "user_id": {
+                "password": {
+                    "description": "argon2id has no input limit, the cap only stops oversized payloads from wasting CPU",
+                    "type": "string",
+                    "maxLength": 128,
+                    "minLength": 8,
+                    "example": "s3cret-password"
+                }
+            }
+        },
+        "handler.UserResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "id": {
                     "type": "integer",
                     "example": 42
+                },
+                "joined_at": {
+                    "type": "string",
+                    "example": "2026-12-01T10:00:00Z"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Jane Doe"
                 }
             }
         },
