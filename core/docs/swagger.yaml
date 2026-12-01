@@ -211,6 +211,35 @@ paths:
       summary: Log in
       tags:
       - auth
+  /auth/logout:
+    post:
+      description: Revokes the session of the access token, including its refresh
+        tokens, and publishes core.session_revoked so other services reject its access
+        tokens. Repeating it succeeds.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpserver.Response-httpserver_MessageData'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Log out
+      tags:
+      - auth
   /auth/refresh:
     post:
       consumes:
@@ -340,4 +369,10 @@ paths:
       summary: Readiness probe
       tags:
       - health
+securityDefinitions:
+  BearerAuth:
+    description: Access token from login, as "Bearer <token>".
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

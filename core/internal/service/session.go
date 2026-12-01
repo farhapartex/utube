@@ -8,6 +8,7 @@ import (
 
 	"github.com/farhapartex/utube/core/internal/domain"
 	"github.com/farhapartex/utube/pkg/accesstoken"
+	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/opaquetoken"
 	"github.com/farhapartex/utube/pkg/password"
 )
@@ -20,7 +21,7 @@ type UserFinder interface {
 
 type SessionStore interface {
 	Create(ctx context.Context, s *domain.AuthSession) error
-	Revoke(ctx context.Context, id int64, at time.Time) error
+	Revoke(ctx context.Context, id int64, at time.Time) (bool, error)
 }
 
 type RefreshTokenStore interface {
@@ -52,6 +53,8 @@ type TokenPair struct {
 
 type SessionConfig struct {
 	RefreshTokenTTL time.Duration
+	// AccessTokenTTL bounds how long a revoked session's access tokens can still be presented.
+	AccessTokenTTL time.Duration
 }
 
 // SessionService logs users in and rotates their tokens.
@@ -62,6 +65,7 @@ type SessionService struct {
 	refresh   RefreshTokenStore
 	passwords PasswordVerifier
 	access    AccessTokenIssuer
+	outbox    OutboxWriter
 	cfg       SessionConfig
 	now       func() time.Time
 	// dummyHash is verified when the email is unknown, so both paths take the same time and response
@@ -70,7 +74,7 @@ type SessionService struct {
 }
 
 func NewSessionService(tx Transactor, users UserFinder, sessions SessionStore, refresh RefreshTokenStore,
-	passwords PasswordVerifier, access AccessTokenIssuer, cfg SessionConfig) (*SessionService, error) {
+	passwords PasswordVerifier, access AccessTokenIssuer, outbox OutboxWriter, cfg SessionConfig) (*SessionService, error) {
 	dummy, err := opaquetoken.New()
 	if err != nil {
 		return nil, err
@@ -87,6 +91,7 @@ func NewSessionService(tx Transactor, users UserFinder, sessions SessionStore, r
 		refresh:   refresh,
 		passwords: passwords,
 		access:    access,
+		outbox:    outbox,
 		cfg:       cfg,
 		now:       func() time.Time { return time.Now().UTC() },
 		dummyHash: dummyHash,
@@ -149,7 +154,7 @@ func (s *SessionService) Refresh(ctx context.Context, rawRefreshToken string) (T
 		if token.UsedAt != nil {
 			// commit the revocation; returning an error here would roll it back
 			reused = true
-			return s.sessions.Revoke(ctx, token.SessionID, now)
+			return s.revoke(ctx, token.Session.UserID, token.SessionID, events.RevokeReasonRefreshTokenReused, now)
 		}
 
 		session := token.Session
@@ -170,6 +175,30 @@ func (s *SessionService) Refresh(ctx context.Context, rawRefreshToken string) (T
 		return TokenPair{}, domain.ErrRefreshTokenReused
 	}
 	return pair, nil
+}
+
+// Logout revokes the session, which invalidates its refresh tokens here and, through the
+// core.session_revoked event, its access tokens in every service. Repeating it is harmless.
+func (s *SessionService) Logout(ctx context.Context, userID, sessionID int64) error {
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		return s.revoke(ctx, userID, sessionID, events.RevokeReasonLogout, s.now())
+	})
+}
+
+// revoke must run inside a transaction so the revocation and its event commit together.
+func (s *SessionService) revoke(ctx context.Context, userID, sessionID int64, reason string, now time.Time) error {
+	revoked, err := s.sessions.Revoke(ctx, sessionID, now)
+	if err != nil || !revoked {
+		return err
+	}
+	_, err = s.outbox.Add(ctx, events.TopicAuthEvents, userKey(userID), events.TypeSessionRevoked, events.SessionRevokedPayload{
+		SessionID:        sessionID,
+		UserID:           userID,
+		Reason:           reason,
+		RevokedAt:        now,
+		TokensValidUntil: now.Add(s.cfg.AccessTokenTTL),
+	})
+	return err
 }
 
 func (s *SessionService) issuePair(ctx context.Context, userID, sessionID int64) (TokenPair, error) {

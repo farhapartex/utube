@@ -39,6 +39,7 @@ type RateLimits struct {
 	Login    ratelimit.Policy
 	Refresh  ratelimit.Policy
 	Activate ratelimit.Policy
+	Logout   ratelimit.Policy
 }
 
 type JWT struct {
@@ -83,12 +84,14 @@ func Load() (*Config, error) {
 	}
 
 	cfg.JWT = loadJWT(&l)
+	cfg.Session.AccessTokenTTL = cfg.JWT.AccessToken.TTL
 	cfg.RateLimits = RateLimits{
 		Default:  ratelimit.LoadPolicy(&l, "RATE_LIMIT_DEFAULT", "default", "100/1m"),
 		Signup:   ratelimit.LoadPolicy(&l, "RATE_LIMIT_SIGNUP", "signup", "5/1h"),
 		Login:    ratelimit.LoadPolicy(&l, "RATE_LIMIT_LOGIN", "login", "10/1m"),
 		Refresh:  ratelimit.LoadPolicy(&l, "RATE_LIMIT_REFRESH", "refresh", "30/1m"),
 		Activate: ratelimit.LoadPolicy(&l, "RATE_LIMIT_ACTIVATE", "activate", "10/1m"),
+		Logout:   ratelimit.LoadPolicy(&l, "RATE_LIMIT_LOGOUT", "logout", "30/1m"),
 	}
 
 	if err := l.Err(); err != nil {

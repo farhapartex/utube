@@ -15,6 +15,7 @@ import (
 
 	"github.com/farhapartex/utube/core/internal/domain"
 	"github.com/farhapartex/utube/core/internal/service"
+	"github.com/farhapartex/utube/pkg/auth"
 )
 
 type fakeAuth struct {
@@ -25,6 +26,7 @@ type fakeAuth struct {
 	loginEmail  string
 	client      service.ClientInfo
 	refreshArg  string
+	loggedOut   [2]int64
 }
 
 func (f *fakeAuth) Signup(_ context.Context, in service.SignupInput) (*domain.User, error) {
@@ -56,6 +58,21 @@ func (f *fakeAuth) Refresh(_ context.Context, raw string) (service.TokenPair, er
 	return testPair, nil
 }
 
+func (f *fakeAuth) Logout(_ context.Context, userID, sessionID int64) error {
+	f.loggedOut = [2]int64{userID, sessionID}
+	return f.err
+}
+
+// fakeRequireAuth accepts only "Bearer good-token", as user 42 in session 7.
+func fakeRequireAuth(c *gin.Context) {
+	if c.GetHeader("Authorization") != "Bearer good-token" {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired access token"})
+		return
+	}
+	p := auth.Principal{UserID: 42, SessionID: 7, ExpiresAt: handlerNow.Add(time.Minute)}
+	c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+}
+
 var handlerNow = time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
 
 var testPair = service.TokenPair{
@@ -65,12 +82,12 @@ var testPair = service.TokenPair{
 	RefreshExpiresAt: handlerNow.Add(30 * 24 * time.Hour),
 }
 
-func perform(t *testing.T, auth *fakeAuth, path, body string) *httptest.ResponseRecorder {
+func perform(t *testing.T, fake *fakeAuth, path, body string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	h := NewAuthHandler(auth, auth, AuthLimits{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewAuthHandler(fake, fake, AuthLimits{}, fakeRequireAuth, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.now = func() time.Time { return handlerNow }
 	h.Register(r)
 
@@ -78,6 +95,9 @@ func perform(t *testing.T, auth *fakeAuth, path, body string) *httptest.Response
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "test-agent")
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
 	r.ServeHTTP(w, req)
 	return w
 }
@@ -244,6 +264,33 @@ func TestRefreshResponses(t *testing.T) {
 			}
 			if tc.name == "reused" && strings.Contains(w.Body.String(), "already used") {
 				t.Error("reuse detection must not be revealed to the caller")
+			}
+		})
+	}
+}
+
+func TestLogoutResponses(t *testing.T) {
+	cases := map[string]struct {
+		authorization string
+		err           error
+		wantStatus    int
+		wantBody      string
+	}{
+		"logged out":    {"Bearer good-token", nil, http.StatusOK, messageBody(loggedOutMessage)},
+		"no token":      {"", nil, http.StatusUnauthorized, `{"error":"invalid or expired access token"}`},
+		"service error": {"Bearer good-token", errors.New("db down"), http.StatusInternalServerError, `{"error":"internal server error"}`},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeAuth{err: tc.err}
+			w := perform(t, fake, "/auth/logout", "", "Authorization", tc.authorization)
+
+			if w.Code != tc.wantStatus || w.Body.String() != tc.wantBody {
+				t.Fatalf("got %d %s, want %d %s", w.Code, w.Body, tc.wantStatus, tc.wantBody)
+			}
+			if tc.authorization != "" && fake.loggedOut != [2]int64{42, 7} {
+				t.Errorf("logout called with %v, want user 42 session 7", fake.loggedOut)
 			}
 		})
 	}

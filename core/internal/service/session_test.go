@@ -9,6 +9,7 @@ import (
 
 	"github.com/farhapartex/utube/core/internal/domain"
 	"github.com/farhapartex/utube/pkg/accesstoken"
+	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/opaquetoken"
 	"github.com/farhapartex/utube/pkg/password"
 )
@@ -27,8 +28,9 @@ func (f *fakeUserFinder) FindByEmail(_ context.Context, email string) (*domain.U
 }
 
 type fakeSessions struct {
-	created   *domain.AuthSession
-	revokedID int64
+	created        *domain.AuthSession
+	revokedID      int64
+	alreadyRevoked bool
 }
 
 func (f *fakeSessions) Create(_ context.Context, s *domain.AuthSession) error {
@@ -37,9 +39,12 @@ func (f *fakeSessions) Create(_ context.Context, s *domain.AuthSession) error {
 	return nil
 }
 
-func (f *fakeSessions) Revoke(_ context.Context, id int64, _ time.Time) error {
+func (f *fakeSessions) Revoke(_ context.Context, id int64, _ time.Time) (bool, error) {
+	if f.alreadyRevoked {
+		return false, nil
+	}
 	f.revokedID = id
-	return nil
+	return true, nil
 }
 
 type fakeRefreshTokens struct {
@@ -96,6 +101,7 @@ type sessionDeps struct {
 	refresh   *fakeRefreshTokens
 	passwords *fakePasswords
 	issuer    *fakeIssuer
+	outbox    *fakeOutbox
 }
 
 func newSessionService(t *testing.T) (*SessionService, sessionDeps) {
@@ -105,6 +111,7 @@ func newSessionService(t *testing.T) (*SessionService, sessionDeps) {
 		sessions: &fakeSessions{},
 		refresh:  &fakeRefreshTokens{},
 		issuer:   &fakeIssuer{},
+		outbox:   &fakeOutbox{},
 		users: &fakeUserFinder{user: &domain.User{
 			BaseModel: domain.BaseModel{ID: 42},
 			Email:     "jane@example.com",
@@ -113,7 +120,8 @@ func newSessionService(t *testing.T) (*SessionService, sessionDeps) {
 		}},
 		passwords: &fakePasswords{},
 	}
-	svc, err := NewSessionService(d.tx, d.users, d.sessions, d.refresh, d.passwords, d.issuer, SessionConfig{RefreshTokenTTL: 30 * 24 * time.Hour})
+	svc, err := NewSessionService(d.tx, d.users, d.sessions, d.refresh, d.passwords, d.issuer, d.outbox,
+		SessionConfig{RefreshTokenTTL: 30 * 24 * time.Hour, AccessTokenTTL: 15 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,6 +256,53 @@ func TestRefreshReuseRevokesSession(t *testing.T) {
 	}
 	if len(d.refresh.created) != 0 {
 		t.Error("no new token may be issued for a reused token")
+	}
+	assertSessionRevokedEvent(t, d.outbox, events.RevokeReasonRefreshTokenReused)
+}
+
+func assertSessionRevokedEvent(t *testing.T, outbox *fakeOutbox, reason string) {
+	t.Helper()
+	if len(outbox.calls) != 1 {
+		t.Fatalf("outbox events = %d, want 1", len(outbox.calls))
+	}
+	call := outbox.calls[0]
+	if call.topic != events.TopicAuthEvents || call.eventType != events.TypeSessionRevoked || call.key != "42" {
+		t.Errorf("unexpected event %s on %s with key %s", call.eventType, call.topic, call.key)
+	}
+	want := events.SessionRevokedPayload{
+		SessionID:        7,
+		UserID:           42,
+		Reason:           reason,
+		RevokedAt:        fixedNow,
+		TokensValidUntil: fixedNow.Add(15 * time.Minute),
+	}
+	if call.payload != want {
+		t.Errorf("payload = %+v, want %+v", call.payload, want)
+	}
+}
+
+func TestLogoutRevokesSessionAndPublishesEvent(t *testing.T) {
+	svc, d := newSessionService(t)
+
+	if err := svc.Logout(context.Background(), 42, 7); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+
+	if d.sessions.revokedID != 7 || !d.tx.committed {
+		t.Error("the session must be revoked and the revocation committed")
+	}
+	assertSessionRevokedEvent(t, d.outbox, events.RevokeReasonLogout)
+}
+
+func TestLogoutOfRevokedSessionIsANoop(t *testing.T) {
+	svc, d := newSessionService(t)
+	d.sessions.alreadyRevoked = true
+
+	if err := svc.Logout(context.Background(), 42, 7); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if len(d.outbox.calls) != 0 {
+		t.Error("a repeated logout must not publish another event")
 	}
 }
 
