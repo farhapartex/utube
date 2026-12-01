@@ -14,56 +14,79 @@ import (
 //go:embed templates
 var templateFS embed.FS
 
-type templateMeta struct {
+type definition struct {
 	key         string
 	dir         string
 	name        string
 	description string
 	variables   []string
+	// sample is rendered by tests so a broken template fails the build, not a real email
+	sample any
 }
 
-var defaults = []templateMeta{
-	{
-		key:         domain.TemplateAccountRegistered,
-		dir:         "account_registered",
-		name:        "Account registered",
-		description: "Sent to a user right after signup.",
-		variables:   []string{"Name", "Email", "AppName", "JoinedAt"},
-	},
+// define builds a definition from a spec; the sample must match the spec's data type.
+func define[T any](spec domain.TemplateSpec[T], dir, name, description string, sample T) definition {
+	return definition{
+		key:         spec.Key,
+		dir:         dir,
+		name:        name,
+		description: description,
+		variables:   spec.Variables(),
+		sample:      sample,
+	}
+}
+
+var definitions = []definition{
+	define(domain.AccountRegistered, "account_registered",
+		"Account registered", "Sent to a user right after signup.",
+		domain.AccountRegisteredData{
+			Name:     "Jane Doe",
+			Email:    "jane@example.com",
+			AppName:  "U-tube",
+			JoinedAt: time.Date(2026, time.January, 15, 10, 0, 0, 0, time.UTC),
+		}),
 }
 
 func EmailTemplates() ([]domain.EmailTemplate, error) {
 	now := time.Now().UTC()
-	out := make([]domain.EmailTemplate, 0, len(defaults))
+	out := make([]domain.EmailTemplate, 0, len(definitions))
 
-	for _, m := range defaults {
-		subject, err := read(m.dir, "subject.txt")
+	for _, d := range definitions {
+		tpl, err := load(d)
 		if err != nil {
 			return nil, err
 		}
-		html, err := read(m.dir, "body.html")
-		if err != nil {
-			return nil, err
-		}
-		text, err := read(m.dir, "body.txt")
-		if err != nil {
-			return nil, err
-		}
-
-		out = append(out, domain.EmailTemplate{
-			Key:         m.key,
-			Name:        m.name,
-			Description: m.description,
-			Subject:     strings.TrimSpace(subject),
-			HTMLBody:    html,
-			TextBody:    text,
-			Variables:   m.variables,
-			Version:     1,
-			CreatedAt:   now,
-			UpdatedAt:   now,
-		})
+		tpl.CreatedAt = now
+		tpl.UpdatedAt = now
+		out = append(out, tpl)
 	}
 	return out, nil
+}
+
+func load(d definition) (domain.EmailTemplate, error) {
+	subject, err := read(d.dir, "subject.txt")
+	if err != nil {
+		return domain.EmailTemplate{}, err
+	}
+	html, err := read(d.dir, "body.html")
+	if err != nil {
+		return domain.EmailTemplate{}, err
+	}
+	text, err := read(d.dir, "body.txt")
+	if err != nil {
+		return domain.EmailTemplate{}, err
+	}
+
+	return domain.EmailTemplate{
+		Key:         d.key,
+		Name:        d.name,
+		Description: d.description,
+		Subject:     strings.TrimSpace(subject),
+		HTMLBody:    html,
+		TextBody:    text,
+		Variables:   d.variables,
+		Version:     1,
+	}, nil
 }
 
 func read(dir, file string) (string, error) {

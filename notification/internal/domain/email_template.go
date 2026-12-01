@@ -7,8 +7,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-const TemplateAccountRegistered = "account.registered"
-
 var ErrTemplateNotFound = errors.New("email template not found")
 
 // EmailTemplate is stored in the email_templates collection. Subject and TextBody use text/template
@@ -25,12 +23,4 @@ type EmailTemplate struct {
 	Version     int           `bson:"version"`
 	CreatedAt   time.Time     `bson:"created_at"`
 	UpdatedAt   time.Time     `bson:"updated_at"`
-}
-
-// AccountRegisteredData is the data the account.registered template renders with.
-type AccountRegisteredData struct {
-	Name     string
-	Email    string
-	AppName  string
-	JoinedAt time.Time
 }

@@ -22,16 +22,12 @@ func NewUserEventService(emails EmailSender, appName string) *UserEventService {
 }
 
 func (s *UserEventService) OnSignup(ctx context.Context, eventID string, p events.UserSignupPayload) error {
-	return s.emails.Send(ctx, EmailRequest{
-		TemplateKey:   domain.TemplateAccountRegistered,
-		ToAddress:     p.Email,
-		ToName:        p.Name,
-		SourceEventID: eventID,
-		Data: domain.AccountRegisteredData{
-			Name:     p.Name,
-			Email:    p.Email,
-			AppName:  s.appName,
-			JoinedAt: p.SignedUpAt,
-		},
-	})
+	to := Recipient{Address: p.Email, Name: p.Name}
+	data := domain.AccountRegisteredData{
+		Name:     p.Name,
+		Email:    p.Email,
+		AppName:  s.appName,
+		JoinedAt: p.SignedUpAt,
+	}
+	return s.emails.Send(ctx, NewEmailRequest(domain.AccountRegistered, to, data, eventID))
 }
