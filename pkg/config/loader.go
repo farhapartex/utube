@@ -52,6 +52,10 @@ func (l *Loader) Int(key string, fallback int) int {
 	return parse(l, key, fallback, strconv.Atoi)
 }
 
+func (l *Loader) Uint64(key string, fallback uint64) uint64 {
+	return parse(l, key, fallback, func(s string) (uint64, error) { return strconv.ParseUint(s, 10, 64) })
+}
+
 func (l *Loader) Bool(key string, fallback bool) bool {
 	return parse(l, key, fallback, strconv.ParseBool)
 }
