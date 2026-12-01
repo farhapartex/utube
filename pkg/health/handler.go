@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/farhapartex/utube/pkg/httpserver"
 )
 
 const (
@@ -45,10 +47,10 @@ func (h *Handler) Register(r gin.IRouter) {
 //	@Summary	Liveness probe
 //	@Tags		health
 //	@Produce	json
-//	@Success	200	{object}	health.Response
+//	@Success	200	{object}	httpserver.Response[health.Response]
 //	@Router		/healthz [get]
 func (h *Handler) Liveness(c *gin.Context) {
-	c.JSON(http.StatusOK, Response{Status: statusOK})
+	httpserver.Respond(c, http.StatusOK, Response{Status: statusOK})
 }
 
 // Readiness godoc
@@ -56,8 +58,8 @@ func (h *Handler) Liveness(c *gin.Context) {
 //	@Summary	Readiness probe
 //	@Tags		health
 //	@Produce	json
-//	@Success	200	{object}	health.Response
-//	@Failure	503	{object}	health.Response
+//	@Success	200	{object}	httpserver.Response[health.Response]
+//	@Failure	503	{object}	httpserver.Response[health.Response]
 //	@Router		/readyz [get]
 func (h *Handler) Readiness(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), h.timeout)
@@ -90,8 +92,8 @@ func (h *Handler) Readiness(c *gin.Context) {
 	wg.Wait()
 
 	if !healthy {
-		c.JSON(http.StatusServiceUnavailable, Response{Status: statusNotReady, Checks: results})
+		httpserver.Respond(c, http.StatusServiceUnavailable, Response{Status: statusNotReady, Checks: results})
 		return
 	}
-	c.JSON(http.StatusOK, Response{Status: statusReady, Checks: results})
+	httpserver.Respond(c, http.StatusOK, Response{Status: statusReady, Checks: results})
 }

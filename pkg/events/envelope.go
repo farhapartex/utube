@@ -39,6 +39,14 @@ func New(eventType, source string, payload any) (Envelope, error) {
 	}, nil
 }
 
+func (e Envelope) Encode() ([]byte, error) {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return nil, fmt.Errorf("events: marshal envelope: %w", err)
+	}
+	return b, nil
+}
+
 func Decode(data []byte) (Envelope, error) {
 	var e Envelope
 	if err := json.Unmarshal(data, &e); err != nil {

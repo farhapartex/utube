@@ -29,6 +29,7 @@ type Kafka struct {
 
 type Email struct {
 	BrandName    string
+	UIBaseURL    string
 	MaxAttempts  int
 	RetryBackoff time.Duration
 }
@@ -69,6 +70,7 @@ func Load() (*Config, error) {
 		},
 		Email: Email{
 			BrandName:    l.String("EMAIL_BRAND_NAME", "U-tube"),
+			UIBaseURL:    l.String("UI_BASE_URL", "http://localhost:3000"),
 			MaxAttempts:  l.Int("EMAIL_MAX_ATTEMPTS", 3),
 			RetryBackoff: l.Duration("EMAIL_RETRY_BACKOFF", time.Second),
 		},

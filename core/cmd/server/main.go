@@ -8,9 +8,12 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
 	"github.com/farhapartex/utube/core/internal/handler"
+	"github.com/farhapartex/utube/core/internal/repository"
 	"github.com/farhapartex/utube/core/internal/service"
 	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/events"
@@ -18,6 +21,8 @@ import (
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/logger"
+	"github.com/farhapartex/utube/pkg/outbox"
+	"github.com/farhapartex/utube/pkg/password"
 	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/pkg/redis"
 )
@@ -74,6 +79,16 @@ func run() error {
 	publisher := events.NewPublisher(producer, cfg.App.Name)
 	notificationService := service.NewNotificationService(publisher)
 
+	authService := service.NewAuthService(
+		postgres.NewTxManager(db),
+		repository.NewUserRepository(db),
+		repository.NewEmailVerificationTokenRepository(db),
+		outbox.NewWriter(db, cfg.App.Name),
+		password.NewHasher(password.DefaultParams),
+		cfg.Auth,
+	)
+	relay := outbox.NewRelay(db, producer, cfg.Outbox, log)
+
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"postgres": func(ctx context.Context) error { return postgres.Ping(ctx, db) },
 		"redis":    func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
@@ -87,11 +102,17 @@ func run() error {
 		Production: cfg.App.IsProduction(),
 	}, log,
 		healthHandler,
+		handler.NewAuthHandler(authService, log),
 		handler.NewNotificationHandler(notificationService, log),
 	)
 	if err != nil {
 		return err
 	}
 
-	return server.Run(ctx)
+	// the HTTP server and the outbox relay run together; if either fails, the other is stopped too
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() error { return server.Run(groupCtx) })
+	group.Go(func() error { return relay.Run(groupCtx) })
+
+	return group.Wait()
 }

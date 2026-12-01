@@ -15,6 +15,104 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/auth/activate": {
+            "post": {
+                "description": "Consumes the token from the activation email. Repeating a used link succeeds without side effects.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Activate an account",
+                "parameters": [
+                    {
+                        "description": "Token from the activation link",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ActivateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.Response-httpserver_MessageData"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/signup": {
+            "post": {
+                "description": "Creates an inactive account and queues a core.user_signup event; the notification service emails the activation link.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Register a new user",
+                "parameters": [
+                    {
+                        "description": "New user",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.SignupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.Response-httpserver_MessageData"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "produces": [
@@ -28,7 +126,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     }
                 }
@@ -56,53 +154,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/handler.PublishedEventResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/httpserver.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/notifications/test/user-signup": {
-            "post": {
-                "description": "Publishes a core.user_signup event; the notification service sends the account registered email.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "notifications"
-                ],
-                "summary": "Publish a test user signup event",
-                "parameters": [
-                    {
-                        "description": "Simulated new user",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/handler.TestUserSignupRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/handler.PublishedEventResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                            "$ref": "#/definitions/httpserver.Response-handler_PublishedEventResponse"
                         }
                     },
                     "503": {
@@ -127,13 +179,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/health.Response"
+                            "$ref": "#/definitions/httpserver.Response-health_Response"
                         }
                     }
                 }
@@ -141,6 +193,20 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "handler.ActivateRequest": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "token": {
+                    "description": "raw tokens are 43 characters; the cap rejects junk before it reaches the database",
+                    "type": "string",
+                    "maxLength": 128,
+                    "example": "kX9fG2q7Lm0vR4sT8wY1zA3bC5dE6fH9jK2nP4qS7uV"
+                }
+            }
+        },
         "handler.PublishedEventResponse": {
             "type": "object",
             "properties": {
@@ -158,12 +224,12 @@ const docTemplate = `{
                 }
             }
         },
-        "handler.TestUserSignupRequest": {
+        "handler.SignupRequest": {
             "type": "object",
             "required": [
                 "email",
                 "name",
-                "user_id"
+                "password"
             ],
             "properties": {
                 "email": {
@@ -176,9 +242,12 @@ const docTemplate = `{
                     "maxLength": 100,
                     "example": "Jane Doe"
                 },
-                "user_id": {
-                    "type": "integer",
-                    "example": 42
+                "password": {
+                    "description": "argon2id has no input limit, the cap only stops oversized payloads from wasting CPU",
+                    "type": "string",
+                    "maxLength": 128,
+                    "minLength": 8,
+                    "example": "s3cret-password"
                 }
             }
         },
@@ -203,6 +272,39 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "something went wrong"
+                }
+            }
+        },
+        "httpserver.MessageData": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Your account is created, check your email to activate it"
+                }
+            }
+        },
+        "httpserver.Response-handler_PublishedEventResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/handler.PublishedEventResponse"
+                }
+            }
+        },
+        "httpserver.Response-health_Response": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/health.Response"
+                }
+            }
+        },
+        "httpserver.Response-httpserver_MessageData": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/httpserver.MessageData"
                 }
             }
         }

@@ -1,2 +1,5 @@
-h1:aMq6+EvhXeZ8vXyLU9KKORpfRDT8MdeG8Lzn9sATH7M=
+h1:jCtAWRDREdPoO/6zXQ7tVqnA7Xwwnbcd4Ou79qFigTw=
 20261130231445_create_users_auth_session.sql h1:GwQ+B+zdBM0AW+nEEoiZmZ79Ps7xhPwEGrP/3rD+4eQ=
+20261201060540_create_outbox_events.sql h1:Sn+Q05795U56V/S6S5JVRqqN/ATD15eGhFF9FW9CL0g=
+20261201062453_add_user_activation.sql h1:n4kBQF9RQYC3IMMLY0PbX1s9yOH8duUUVLb77wDh670=
+20261201072740_create_email_verification_tokens.sql h1:YAfXMDcWQFZSTt5AK3lvhq+v3fljRchAG+YFuIJucBc=

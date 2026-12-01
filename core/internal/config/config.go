@@ -3,8 +3,10 @@ package config
 import (
 	"time"
 
+	"github.com/farhapartex/utube/core/internal/service"
 	sharedconfig "github.com/farhapartex/utube/pkg/config"
 	"github.com/farhapartex/utube/pkg/kafka"
+	"github.com/farhapartex/utube/pkg/outbox"
 	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/pkg/redis"
 )
@@ -19,6 +21,8 @@ type Config struct {
 	Postgres postgres.Config
 	Redis    redis.Config
 	Kafka    kafka.Config
+	Outbox   outbox.RelayConfig
+	Auth     service.AuthConfig
 }
 
 func Load() (*Config, error) {
@@ -52,6 +56,16 @@ func Load() (*Config, error) {
 			DialTimeout:  l.Duration("REDIS_DIAL_TIMEOUT", 5*time.Second),
 			ReadTimeout:  l.Duration("REDIS_READ_TIMEOUT", 3*time.Second),
 			WriteTimeout: l.Duration("REDIS_WRITE_TIMEOUT", 3*time.Second),
+		},
+		Auth: service.AuthConfig{
+			ActivationTokenTTL: l.Duration("ACTIVATION_TOKEN_TTL", 24*time.Hour),
+		},
+		Outbox: outbox.RelayConfig{
+			PollInterval:    l.Duration("OUTBOX_POLL_INTERVAL", 500*time.Millisecond),
+			BatchSize:       l.Int("OUTBOX_BATCH_SIZE", 100),
+			PublishTimeout:  l.Duration("OUTBOX_PUBLISH_TIMEOUT", 5*time.Second),
+			Retention:       l.Duration("OUTBOX_RETENTION", 7*24*time.Hour),
+			CleanupInterval: l.Duration("OUTBOX_CLEANUP_INTERVAL", time.Hour),
 		},
 	}
 
