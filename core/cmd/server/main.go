@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"github.com/farhapartex/utube/core/internal/repository"
 	"github.com/farhapartex/utube/core/internal/service"
 	"github.com/farhapartex/utube/pkg/accesstoken"
+	"github.com/farhapartex/utube/pkg/auth"
 	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/health"
@@ -35,10 +37,15 @@ const (
 	readinessTimeout = 2 * time.Second
 )
 
-// @title			U-tube Core API
-// @version		1.0
-// @description	Core service of the U-tube video sharing platform.
-// @BasePath		/api/v1
+// @title						U-tube Core API
+// @version					1.0
+// @description				Core service of the U-tube video sharing platform.
+// @BasePath					/api/v1
+//
+// @securityDefinitions.apikey	BearerAuth
+// @in							header
+// @name						Authorization
+// @description				Access token from login, as "Bearer <token>".
 func main() {
 	if err := run(); err != nil {
 		slog.Error("application terminated", "error", err)
@@ -97,11 +104,14 @@ func run() error {
 		repository.NewRefreshTokenRepository(db),
 		password.NewHasher(password.DefaultParams),
 		accesstoken.NewIssuer(cfg.JWT.SigningKey, cfg.JWT.AccessToken),
+		outbox.NewWriter(db, cfg.App.Name),
 		cfg.Session,
 	)
 	if err != nil {
 		return err
 	}
+
+	verifier := accesstoken.NewVerifier(cfg.JWT.SigningKey.Public().(ed25519.PublicKey), cfg.JWT.AccessToken)
 
 	relay := outbox.NewRelay(db, producer, cfg.Outbox, log)
 
@@ -127,7 +137,8 @@ func run() error {
 			Activate: limiter.Limit(limits.Activate, ratelimit.ByIP),
 			Login:    limiter.Limit(limits.Login, ratelimit.ByIP),
 			Refresh:  limiter.Limit(limits.Refresh, ratelimit.ByIP),
-		}, log),
+			Logout:   limiter.Limit(limits.Logout, ratelimit.ByIP),
+		}, auth.Required(verifier), log),
 		handler.NewNotificationHandler(notificationService, log),
 	)
 	if err != nil {

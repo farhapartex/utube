@@ -13,6 +13,7 @@ import (
 
 	"github.com/farhapartex/utube/core/internal/domain"
 	"github.com/farhapartex/utube/core/internal/service"
+	"github.com/farhapartex/utube/pkg/auth"
 	"github.com/farhapartex/utube/pkg/httpserver"
 )
 
@@ -24,6 +25,7 @@ type AuthUseCases interface {
 type SessionUseCases interface {
 	Login(ctx context.Context, email, password string, client service.ClientInfo) (service.TokenPair, error)
 	Refresh(ctx context.Context, rawRefreshToken string) (service.TokenPair, error)
+	Logout(ctx context.Context, userID, sessionID int64) error
 }
 
 type SignupRequest struct {
@@ -88,6 +90,7 @@ const (
 	signupSuccessMessage    = "Your account is created, check your email to activate it"
 	activatedMessage        = "Your account is activated, you can now log in"
 	alreadyActivatedMessage = "Your account is already activated, you can log in"
+	loggedOutMessage        = "You have been logged out"
 )
 
 // AuthLimits holds the rate limit middleware for each auth route; nil means unlimited.
@@ -96,18 +99,21 @@ type AuthLimits struct {
 	Activate gin.HandlerFunc
 	Login    gin.HandlerFunc
 	Refresh  gin.HandlerFunc
+	Logout   gin.HandlerFunc
 }
 
 type AuthHandler struct {
-	auth     AuthUseCases
-	sessions SessionUseCases
-	limits   AuthLimits
-	log      *slog.Logger
-	now      func() time.Time
+	auth        AuthUseCases
+	sessions    SessionUseCases
+	limits      AuthLimits
+	requireAuth gin.HandlerFunc
+	log         *slog.Logger
+	now         func() time.Time
 }
 
-func NewAuthHandler(auth AuthUseCases, sessions SessionUseCases, limits AuthLimits, log *slog.Logger) *AuthHandler {
-	return &AuthHandler{auth: auth, sessions: sessions, limits: limits, log: log, now: time.Now}
+// NewAuthHandler takes requireAuth for routes that need a logged in user, normally auth.Required.
+func NewAuthHandler(authUC AuthUseCases, sessions SessionUseCases, limits AuthLimits, requireAuth gin.HandlerFunc, log *slog.Logger) *AuthHandler {
+	return &AuthHandler{auth: authUC, sessions: sessions, limits: limits, requireAuth: requireAuth, log: log, now: time.Now}
 }
 
 func (h *AuthHandler) Register(r gin.IRouter) {
@@ -115,13 +121,14 @@ func (h *AuthHandler) Register(r gin.IRouter) {
 	r.POST("/auth/activate", withLimit(h.limits.Activate, h.Activate)...)
 	r.POST("/auth/login", withLimit(h.limits.Login, h.Login)...)
 	r.POST("/auth/refresh", withLimit(h.limits.Refresh, h.Refresh)...)
+	r.POST("/auth/logout", withLimit(h.limits.Logout, h.requireAuth, h.Logout)...)
 }
 
-func withLimit(limit, handler gin.HandlerFunc) []gin.HandlerFunc {
+func withLimit(limit gin.HandlerFunc, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
 	if limit == nil {
-		return []gin.HandlerFunc{handler}
+		return handlers
 	}
-	return []gin.HandlerFunc{limit, handler}
+	return append([]gin.HandlerFunc{limit}, handlers...)
 }
 
 // Signup godoc
@@ -280,6 +287,36 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	}
 
 	httpserver.Respond(c, http.StatusOK, h.tokenResponse(pair))
+}
+
+// Logout godoc
+//
+//	@Summary		Log out
+//	@Description	Revokes the session of the access token, including its refresh tokens, and publishes core.session_revoked so other services reject its access tokens. Repeating it succeeds.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	httpserver.Response[httpserver.MessageData]
+//	@Failure		401	{object}	httpserver.ErrorResponse
+//	@Failure		429	{object}	httpserver.ErrorResponse
+//	@Failure		500	{object}	httpserver.ErrorResponse
+//	@Router			/auth/logout [post]
+func (h *AuthHandler) Logout(c *gin.Context) {
+	ctx := c.Request.Context()
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		httpserver.RespondError(c, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	if err := h.sessions.Logout(ctx, p.UserID, p.SessionID); err != nil {
+		h.log.ErrorContext(ctx, "logout failed", "error", err, "session_id", p.SessionID)
+		httpserver.RespondError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	h.log.InfoContext(ctx, "user logged out", "user_id", p.UserID, "session_id", p.SessionID)
+	httpserver.Respond(c, http.StatusOK, httpserver.MessageData{Message: loggedOutMessage})
 }
 
 func (h *AuthHandler) tokenResponse(p service.TokenPair) TokenResponse {

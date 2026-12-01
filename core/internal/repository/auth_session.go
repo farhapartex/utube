@@ -26,13 +26,15 @@ func (r *AuthSessionRepository) Create(ctx context.Context, s *domain.AuthSessio
 	return nil
 }
 
-func (r *AuthSessionRepository) Revoke(ctx context.Context, id int64, at time.Time) error {
-	err := postgres.Conn(ctx, r.db).
+// Revoke reports whether this call revoked the session; false means it was already revoked or
+// does not exist, so callers can skip side effects such as events.
+func (r *AuthSessionRepository) Revoke(ctx context.Context, id int64, at time.Time) (bool, error) {
+	res := postgres.Conn(ctx, r.db).
 		Model(&domain.AuthSession{}).
 		Where("id = ? AND revoked_at IS NULL", id).
-		Update("revoked_at", at).Error
-	if err != nil {
-		return fmt.Errorf("auth sessions: revoke: %w", err)
+		Update("revoked_at", at)
+	if res.Error != nil {
+		return false, fmt.Errorf("auth sessions: revoke: %w", res.Error)
 	}
-	return nil
+	return res.RowsAffected == 1, nil
 }

@@ -5,10 +5,13 @@ import "time"
 // Topic and event type names are shared by publishers and consumers, so they live in one place.
 const (
 	TopicNotifications = "notification.events"
+	// TopicAuthEvents carries security events every service must act on, such as revoked sessions.
+	TopicAuthEvents = "core.auth.events"
 
 	TypeNotificationTest = "notification.test"
 	TypeUserSignup       = "core.user_signup"
 	TypeUserActivated    = "core.user_activated"
+	TypeSessionRevoked   = "core.session_revoked"
 )
 
 type NotificationTestPayload struct {
@@ -32,4 +35,19 @@ type UserActivatedPayload struct {
 	Name        string    `json:"name"`
 	Email       string    `json:"email"`
 	ActivatedAt time.Time `json:"activated_at"`
+}
+
+const (
+	RevokeReasonLogout             = "logout"
+	RevokeReasonRefreshTokenReused = "refresh_token_reused"
+)
+
+// SessionRevokedPayload tells services to reject access tokens of the session. Tokens cannot outlive
+// TokensValidUntil, so a service only needs to remember the revocation until then.
+type SessionRevokedPayload struct {
+	SessionID        int64     `json:"session_id"`
+	UserID           int64     `json:"user_id"`
+	Reason           string    `json:"reason"`
+	RevokedAt        time.Time `json:"revoked_at"`
+	TokensValidUntil time.Time `json:"tokens_valid_until"`
 }
