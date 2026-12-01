@@ -90,22 +90,38 @@ const (
 	alreadyActivatedMessage = "Your account is already activated, you can log in"
 )
 
+// AuthLimits holds the rate limit middleware for each auth route; nil means unlimited.
+type AuthLimits struct {
+	Signup   gin.HandlerFunc
+	Activate gin.HandlerFunc
+	Login    gin.HandlerFunc
+	Refresh  gin.HandlerFunc
+}
+
 type AuthHandler struct {
 	auth     AuthUseCases
 	sessions SessionUseCases
+	limits   AuthLimits
 	log      *slog.Logger
 	now      func() time.Time
 }
 
-func NewAuthHandler(auth AuthUseCases, sessions SessionUseCases, log *slog.Logger) *AuthHandler {
-	return &AuthHandler{auth: auth, sessions: sessions, log: log, now: time.Now}
+func NewAuthHandler(auth AuthUseCases, sessions SessionUseCases, limits AuthLimits, log *slog.Logger) *AuthHandler {
+	return &AuthHandler{auth: auth, sessions: sessions, limits: limits, log: log, now: time.Now}
 }
 
 func (h *AuthHandler) Register(r gin.IRouter) {
-	r.POST("/auth/signup", h.Signup)
-	r.POST("/auth/activate", h.Activate)
-	r.POST("/auth/login", h.Login)
-	r.POST("/auth/refresh", h.Refresh)
+	r.POST("/auth/signup", withLimit(h.limits.Signup, h.Signup)...)
+	r.POST("/auth/activate", withLimit(h.limits.Activate, h.Activate)...)
+	r.POST("/auth/login", withLimit(h.limits.Login, h.Login)...)
+	r.POST("/auth/refresh", withLimit(h.limits.Refresh, h.Refresh)...)
+}
+
+func withLimit(limit, handler gin.HandlerFunc) []gin.HandlerFunc {
+	if limit == nil {
+		return []gin.HandlerFunc{handler}
+	}
+	return []gin.HandlerFunc{limit, handler}
 }
 
 // Signup godoc
@@ -119,6 +135,7 @@ func (h *AuthHandler) Register(r gin.IRouter) {
 //	@Success		201		{object}	httpserver.Response[httpserver.MessageData]
 //	@Failure		400		{object}	httpserver.ErrorResponse
 //	@Failure		409		{object}	httpserver.ErrorResponse
+//	@Failure		429		{object}	httpserver.ErrorResponse
 //	@Failure		500		{object}	httpserver.ErrorResponse
 //	@Router			/auth/signup [post]
 func (h *AuthHandler) Signup(c *gin.Context) {
@@ -154,6 +171,7 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 //	@Param			request	body		ActivateRequest	true	"Token from the activation link"
 //	@Success		200		{object}	httpserver.Response[httpserver.MessageData]
 //	@Failure		400		{object}	httpserver.ErrorResponse
+//	@Failure		429		{object}	httpserver.ErrorResponse
 //	@Failure		500		{object}	httpserver.ErrorResponse
 //	@Router			/auth/activate [post]
 func (h *AuthHandler) Activate(c *gin.Context) {
@@ -194,6 +212,7 @@ func (h *AuthHandler) Activate(c *gin.Context) {
 //	@Failure		400		{object}	httpserver.ErrorResponse
 //	@Failure		401		{object}	httpserver.ErrorResponse
 //	@Failure		403		{object}	httpserver.ErrorResponse
+//	@Failure		429		{object}	httpserver.ErrorResponse
 //	@Failure		500		{object}	httpserver.ErrorResponse
 //	@Router			/auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -234,6 +253,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 //	@Success		200		{object}	httpserver.Response[TokenResponse]
 //	@Failure		400		{object}	httpserver.ErrorResponse
 //	@Failure		401		{object}	httpserver.ErrorResponse
+//	@Failure		429		{object}	httpserver.ErrorResponse
 //	@Failure		500		{object}	httpserver.ErrorResponse
 //	@Router			/auth/refresh [post]
 func (h *AuthHandler) Refresh(c *gin.Context) {

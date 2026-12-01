@@ -11,23 +11,34 @@ import (
 	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/outbox"
 	"github.com/farhapartex/utube/pkg/postgres"
+	"github.com/farhapartex/utube/pkg/ratelimit"
 	"github.com/farhapartex/utube/pkg/redis"
 )
 
 const serviceName = "core"
 
 type Config struct {
-	App      sharedconfig.App
-	HTTP     sharedconfig.HTTP
-	CORS     sharedconfig.CORS
-	Swagger  sharedconfig.Swagger
-	Postgres postgres.Config
-	Redis    redis.Config
-	Kafka    kafka.Config
-	Outbox   outbox.RelayConfig
-	Auth     service.AuthConfig
-	Session  service.SessionConfig
-	JWT      JWT
+	App        sharedconfig.App
+	HTTP       sharedconfig.HTTP
+	CORS       sharedconfig.CORS
+	Swagger    sharedconfig.Swagger
+	Postgres   postgres.Config
+	Redis      redis.Config
+	Kafka      kafka.Config
+	Outbox     outbox.RelayConfig
+	Auth       service.AuthConfig
+	Session    service.SessionConfig
+	JWT        JWT
+	RateLimits RateLimits
+}
+
+// RateLimits are per endpoint; Default applies to every API route in addition to any specific one.
+type RateLimits struct {
+	Default  ratelimit.Policy
+	Signup   ratelimit.Policy
+	Login    ratelimit.Policy
+	Refresh  ratelimit.Policy
+	Activate ratelimit.Policy
 }
 
 type JWT struct {
@@ -46,7 +57,8 @@ func Load() (*Config, error) {
 		Kafka:    kafka.LoadConfig(&l, serviceName),
 		Postgres: loadPostgres(&l),
 		Redis: redis.Config{
-			Addr:         l.String("REDIS_ADDR", "localhost:6379"),
+			Addrs:        l.Strings("REDIS_ADDRS", []string{"localhost:6379"}),
+			MasterName:   l.String("REDIS_MASTER_NAME", ""),
 			Password:     l.String("REDIS_PASSWORD", ""),
 			DB:           l.Int("REDIS_DB", 0),
 			PoolSize:     l.Int("REDIS_POOL_SIZE", 50),
@@ -71,6 +83,13 @@ func Load() (*Config, error) {
 	}
 
 	cfg.JWT = loadJWT(&l)
+	cfg.RateLimits = RateLimits{
+		Default:  ratelimit.LoadPolicy(&l, "RATE_LIMIT_DEFAULT", "default", "100/1m"),
+		Signup:   ratelimit.LoadPolicy(&l, "RATE_LIMIT_SIGNUP", "signup", "5/1h"),
+		Login:    ratelimit.LoadPolicy(&l, "RATE_LIMIT_LOGIN", "login", "10/1m"),
+		Refresh:  ratelimit.LoadPolicy(&l, "RATE_LIMIT_REFRESH", "refresh", "30/1m"),
+		Activate: ratelimit.LoadPolicy(&l, "RATE_LIMIT_ACTIVATE", "activate", "10/1m"),
+	}
 
 	if err := l.Err(); err != nil {
 		return nil, err

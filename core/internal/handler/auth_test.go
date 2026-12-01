@@ -70,7 +70,7 @@ func perform(t *testing.T, auth *fakeAuth, path, body string) *httptest.Response
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	h := NewAuthHandler(auth, auth, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewAuthHandler(auth, auth, AuthLimits{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.now = func() time.Time { return handlerNow }
 	h.Register(r)
 
