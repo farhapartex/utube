@@ -117,7 +117,8 @@ func run() error {
 		HTTP:       cfg.HTTP,
 		CORS:       cfg.CORS,
 		Production: cfg.App.IsProduction(),
-	}, log, healthHandler)
+		Health:     healthHandler,
+	}, log)
 	if err != nil {
 		return err
 	}

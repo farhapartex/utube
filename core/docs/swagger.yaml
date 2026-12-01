@@ -158,6 +158,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -196,6 +200,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -231,6 +239,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -264,6 +276,10 @@ paths:
             $ref: '#/definitions/httpserver.ErrorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/httpserver.ErrorResponse'
         "500":

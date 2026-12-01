@@ -8,8 +8,12 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
+// Config describes one Redis deployment. With a single address and no MasterName it connects
+// directly; with MasterName set, Addrs are Sentinel addresses and the client follows failovers to
+// the new primary automatically, without code changes.
 type Config struct {
-	Addr         string
+	Addrs        []string
+	MasterName   string
 	Password     string
 	DB           int
 	PoolSize     int
@@ -19,9 +23,10 @@ type Config struct {
 	WriteTimeout time.Duration
 }
 
-func New(ctx context.Context, cfg Config) (*goredis.Client, error) {
-	client := goredis.NewClient(&goredis.Options{
-		Addr:         cfg.Addr,
+func New(ctx context.Context, cfg Config) (goredis.UniversalClient, error) {
+	client := goredis.NewUniversalClient(&goredis.UniversalOptions{
+		Addrs:        cfg.Addrs,
+		MasterName:   cfg.MasterName,
 		Password:     cfg.Password,
 		DB:           cfg.DB,
 		PoolSize:     cfg.PoolSize,

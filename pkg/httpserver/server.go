@@ -28,6 +28,10 @@ type Config struct {
 	Swagger    config.Swagger
 	Production bool
 	BasePath   string
+	// Health is mounted without APIMiddleware so probes are never rate limited or authenticated.
+	Health Registrar
+	// APIMiddleware runs for every route registered through the registrars, e.g. a default rate limit.
+	APIMiddleware []gin.HandlerFunc
 }
 
 type Server struct {
@@ -67,7 +71,12 @@ func New(cfg Config, log *slog.Logger, registrars ...Registrar) (*Server, error)
 	if basePath == "" {
 		basePath = DefaultBasePath
 	}
-	api := engine.Group(basePath)
+	base := engine.Group(basePath)
+	if cfg.Health != nil {
+		cfg.Health.Register(base)
+	}
+
+	api := base.Group("", cfg.APIMiddleware...)
 	for _, r := range registrars {
 		r.Register(api)
 	}
