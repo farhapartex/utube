@@ -13,7 +13,7 @@ run build: swagger
 
 swagger:
 	go tool swag fmt
-	go tool swag init -g cmd/server/main.go -d ./,../pkg/health -o docs --parseInternal
+	go tool swag init -g cmd/server/main.go -d ./,../pkg/health,../pkg/httpserver -o docs --parseInternal
 
 # usage: make migrate-diff name=create_users
 migrate-diff:

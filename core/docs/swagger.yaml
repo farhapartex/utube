@@ -1,5 +1,17 @@
 basePath: /api/v1
 definitions:
+  handler.PublishedEventResponse:
+    properties:
+      event_id:
+        example: 019ad9c4-6a7e-7c3b-9d2e-1f0a5b6c7d8e
+        type: string
+      topic:
+        example: notification.events
+        type: string
+      type:
+        example: notification.test
+        type: string
+    type: object
   health.Response:
     properties:
       checks:
@@ -8,6 +20,12 @@ definitions:
         type: object
       status:
         example: ok
+        type: string
+    type: object
+  httpserver.ErrorResponse:
+    properties:
+      error:
+        example: something went wrong
         type: string
     type: object
 info:
@@ -28,6 +46,29 @@ paths:
       summary: Liveness probe
       tags:
       - health
+  /notifications/test:
+    get:
+      description: Publishes a notification.test event to Kafka; the notification
+        service consumes and logs it.
+      parameters:
+      - description: Message carried in the event payload
+        in: query
+        name: message
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/handler.PublishedEventResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpserver.ErrorResponse'
+      summary: Publish a test notification event
+      tags:
+      - notifications
   /readyz:
     get:
       produces:

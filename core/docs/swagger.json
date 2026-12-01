@@ -27,6 +27,40 @@
                 }
             }
         },
+        "/notifications/test": {
+            "get": {
+                "description": "Publishes a notification.test event to Kafka; the notification service consumes and logs it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Publish a test notification event",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Message carried in the event payload",
+                        "name": "message",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/handler.PublishedEventResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpserver.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/readyz": {
             "get": {
                 "produces": [
@@ -54,6 +88,23 @@
         }
     },
     "definitions": {
+        "handler.PublishedEventResponse": {
+            "type": "object",
+            "properties": {
+                "event_id": {
+                    "type": "string",
+                    "example": "019ad9c4-6a7e-7c3b-9d2e-1f0a5b6c7d8e"
+                },
+                "topic": {
+                    "type": "string",
+                    "example": "notification.events"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "notification.test"
+                }
+            }
+        },
         "health.Response": {
             "type": "object",
             "properties": {
@@ -66,6 +117,15 @@
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "httpserver.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "something went wrong"
                 }
             }
         }

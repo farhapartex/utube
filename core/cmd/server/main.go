@@ -10,9 +10,13 @@ import (
 
 	_ "github.com/farhapartex/utube/core/docs"
 	"github.com/farhapartex/utube/core/internal/config"
+	"github.com/farhapartex/utube/core/internal/handler"
+	"github.com/farhapartex/utube/core/internal/service"
 	"github.com/farhapartex/utube/pkg/closer"
+	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
+	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/logger"
 	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/pkg/redis"
@@ -61,9 +65,19 @@ func run() error {
 	}
 	defer closer.Close(log, "redis", rdb.Close)
 
+	producer, err := kafka.NewProducer(startupCtx, cfg.Kafka)
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "kafka", producer.Close)
+
+	publisher := events.NewPublisher(producer, cfg.App.Name)
+	notificationService := service.NewNotificationService(publisher)
+
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"postgres": func(ctx context.Context) error { return postgres.Ping(ctx, db) },
 		"redis":    func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
+		"kafka":    producer.Ping,
 	})
 
 	server, err := httpserver.New(httpserver.Config{
@@ -71,7 +85,10 @@ func run() error {
 		CORS:       cfg.CORS,
 		Swagger:    cfg.Swagger,
 		Production: cfg.App.IsProduction(),
-	}, log, healthHandler)
+	}, log,
+		healthHandler,
+		handler.NewNotificationHandler(notificationService, log),
+	)
 	if err != nil {
 		return err
 	}

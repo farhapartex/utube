@@ -4,6 +4,7 @@ import (
 	"time"
 
 	sharedconfig "github.com/farhapartex/utube/pkg/config"
+	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/pkg/redis"
 )
@@ -17,6 +18,7 @@ type Config struct {
 	Swagger  sharedconfig.Swagger
 	Postgres postgres.Config
 	Redis    redis.Config
+	Kafka    kafka.Config
 }
 
 func Load() (*Config, error) {
@@ -27,6 +29,7 @@ func Load() (*Config, error) {
 		HTTP:    sharedconfig.LoadHTTP(&l),
 		CORS:    sharedconfig.LoadCORS(&l),
 		Swagger: sharedconfig.LoadSwagger(&l, true),
+		Kafka:   kafka.LoadConfig(&l, serviceName),
 		Postgres: postgres.Config{
 			Host:            l.String("POSTGRES_HOST", "localhost"),
 			Port:            l.Int("POSTGRES_PORT", 5432),

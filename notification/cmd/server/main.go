@@ -8,10 +8,14 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/farhapartex/utube/notification/internal/config"
+	"github.com/farhapartex/utube/notification/internal/consumer"
 	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
+	"github.com/farhapartex/utube/pkg/kafka"
 	"github.com/farhapartex/utube/pkg/logger"
 	"github.com/farhapartex/utube/pkg/mongo"
 )
@@ -49,8 +53,17 @@ func run() error {
 	}
 	defer closer.Close(log, "mongo", func() error { return mongo.Close(db) })
 
+	eventHandler := consumer.NewEventHandler(log)
+
+	eventConsumer, err := kafka.NewConsumer(startupCtx, cfg.Consumer, eventHandler.Handle, log)
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "kafka", eventConsumer.Close)
+
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"mongo": func(ctx context.Context) error { return mongo.Ping(ctx, db) },
+		"kafka": eventConsumer.Ping,
 	})
 
 	server, err := httpserver.New(httpserver.Config{
@@ -62,5 +75,10 @@ func run() error {
 		return err
 	}
 
-	return server.Run(ctx)
+	// the HTTP server and the consumer run together; if either fails, the other is stopped too
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() error { return server.Run(groupCtx) })
+	group.Go(func() error { return eventConsumer.Run(groupCtx) })
+
+	return group.Wait()
 }
