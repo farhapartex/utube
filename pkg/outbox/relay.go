@@ -15,8 +15,10 @@ import (
 const maxErrorLength = 1000
 
 type RelayConfig struct {
-	PollInterval    time.Duration
-	BatchSize       int
+	PollInterval time.Duration
+	BatchSize    int
+	// PublishTimeout bounds each Kafka write so an outage never keeps the batch transaction open.
+	PublishTimeout  time.Duration
 	Retention       time.Duration
 	CleanupInterval time.Duration
 }
@@ -81,7 +83,7 @@ func (r *Relay) publishBatch(ctx context.Context) (int, error) {
 		}
 
 		for _, row := range rows {
-			if err := r.producer.Produce(ctx, row.Topic, []byte(row.MessageKey), row.Payload); err != nil {
+			if err := r.publish(ctx, row); err != nil {
 				// stop at the first failure so later events of the same key never overtake this one
 				return r.recordFailure(tx, row, err)
 			}
@@ -103,6 +105,12 @@ func (r *Relay) publishBatch(ctx context.Context) (int, error) {
 		r.log.Debug("outbox events published", "count", published)
 	}
 	return published, err
+}
+
+func (r *Relay) publish(ctx context.Context, row Event) error {
+	ctx, cancel := context.WithTimeout(ctx, r.cfg.PublishTimeout)
+	defer cancel()
+	return r.producer.Produce(ctx, row.Topic, []byte(row.MessageKey), row.Payload)
 }
 
 // recordFailure keeps the row pending with the error so the next poll retries it.
