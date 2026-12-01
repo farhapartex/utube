@@ -194,6 +194,10 @@ const docTemplate = `{
         "handler.UserResponse": {
             "type": "object",
             "properties": {
+                "activated_at": {
+                    "type": "string",
+                    "example": "2026-12-02T09:30:00Z"
+                },
                 "email": {
                     "type": "string",
                     "example": "jane@example.com"
@@ -201,6 +205,10 @@ const docTemplate = `{
                 "id": {
                     "type": "integer",
                     "example": 42
+                },
+                "is_active": {
+                    "type": "boolean",
+                    "example": false
                 },
                 "joined_at": {
                     "type": "string",

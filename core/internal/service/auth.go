@@ -51,10 +51,13 @@ func (s *AuthService) Signup(ctx context.Context, in SignupInput) (*domain.User,
 		return nil, err
 	}
 
+	// a new account starts inactive and is activated in a later step
 	user := &domain.User{
-		Name:     strings.TrimSpace(in.Name),
-		Email:    NormalizeEmail(in.Email),
-		Password: hash,
+		Name:        strings.TrimSpace(in.Name),
+		Email:       NormalizeEmail(in.Email),
+		Password:    hash,
+		IsActive:    false,
+		ActivatedAt: nil,
 	}
 
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {

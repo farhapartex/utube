@@ -42,10 +42,12 @@ func (r *SignupRequest) UnmarshalJSON(data []byte) error {
 }
 
 type UserResponse struct {
-	ID       int64     `json:"id" example:"42"`
-	Name     string    `json:"name" example:"Jane Doe"`
-	Email    string    `json:"email" example:"jane@example.com"`
-	JoinedAt time.Time `json:"joined_at" example:"2026-12-01T10:00:00Z"`
+	ID          int64      `json:"id" example:"42"`
+	Name        string     `json:"name" example:"Jane Doe"`
+	Email       string     `json:"email" example:"jane@example.com"`
+	JoinedAt    time.Time  `json:"joined_at" example:"2026-12-01T10:00:00Z"`
+	IsActive    bool       `json:"is_active" example:"false"`
+	ActivatedAt *time.Time `json:"activated_at" example:"2026-12-02T09:30:00Z"`
 }
 
 type AuthHandler struct {
@@ -95,9 +97,11 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 
 	h.log.InfoContext(ctx, "user signed up", "user_id", user.ID)
 	c.JSON(http.StatusCreated, UserResponse{
-		ID:       user.ID,
-		Name:     user.Name,
-		Email:    user.Email,
-		JoinedAt: user.JoinedAt,
+		ID:          user.ID,
+		Name:        user.Name,
+		Email:       user.Email,
+		JoinedAt:    user.JoinedAt,
+		IsActive:    user.IsActive,
+		ActivatedAt: user.ActivatedAt,
 	})
 }

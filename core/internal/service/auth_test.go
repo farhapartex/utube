@@ -75,6 +75,9 @@ func TestSignupCreatesUserAndOutboxEvent(t *testing.T) {
 	if !tx.committed {
 		t.Error("transaction was not committed")
 	}
+	if user.IsActive || user.ActivatedAt != nil {
+		t.Errorf("new user must start inactive, got is_active=%v activated_at=%v", user.IsActive, user.ActivatedAt)
+	}
 
 	if len(outbox.calls) != 1 {
 		t.Fatalf("outbox calls = %d, want 1", len(outbox.calls))

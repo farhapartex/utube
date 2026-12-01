@@ -36,12 +36,18 @@ definitions:
     type: object
   handler.UserResponse:
     properties:
+      activated_at:
+        example: "2026-12-02T09:30:00Z"
+        type: string
       email:
         example: jane@example.com
         type: string
       id:
         example: 42
         type: integer
+      is_active:
+        example: false
+        type: boolean
       joined_at:
         example: "2026-12-01T10:00:00Z"
         type: string
