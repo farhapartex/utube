@@ -8,13 +8,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/logger"
+	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/video/internal/config"
 )
 
-const readinessTimeout = 2 * time.Second
+const (
+	startupTimeout   = 10 * time.Second
+	readinessTimeout = 2 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -35,8 +40,25 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// readiness checks are added here as dependencies are wired in
-	healthHandler := health.NewHandler(log, readinessTimeout, nil)
+	startupCtx, cancelStartup := context.WithTimeout(ctx, startupTimeout)
+	defer cancelStartup()
+
+	writeDB, err := postgres.NewGORM(startupCtx, cfg.WriteDB, log.With("db", "write"))
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "postgres write", func() error { return postgres.Close(writeDB) })
+
+	readDB, err := postgres.NewGORM(startupCtx, cfg.ReadDB, log.With("db", "read"))
+	if err != nil {
+		return err
+	}
+	defer closer.Close(log, "postgres read", func() error { return postgres.Close(readDB) })
+
+	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
+		"postgres_write": func(ctx context.Context) error { return postgres.Ping(ctx, writeDB) },
+		"postgres_read":  func(ctx context.Context) error { return postgres.Ping(ctx, readDB) },
+	})
 
 	server, err := httpserver.New(httpserver.Config{
 		HTTP:       cfg.HTTP,

@@ -55,7 +55,7 @@ func Load() (*Config, error) {
 		CORS:     sharedconfig.LoadCORS(&l),
 		Swagger:  sharedconfig.LoadSwagger(&l, true),
 		Kafka:    kafka.LoadConfig(&l, serviceName),
-		Postgres: loadPostgres(&l),
+		Postgres: postgres.LoadConfig(&l, "POSTGRES_", "utube_core"),
 		Redis: redis.Config{
 			Addrs:        l.Strings("REDIS_ADDRS", []string{"localhost:6379"}),
 			MasterName:   l.String("REDIS_MASTER_NAME", ""),
@@ -128,26 +128,10 @@ func LoadMigration() (*MigrationConfig, error) {
 	var l sharedconfig.Loader
 	cfg := &MigrationConfig{
 		App:      sharedconfig.LoadApp(&l, serviceName),
-		Postgres: loadPostgres(&l),
+		Postgres: postgres.LoadConfig(&l, "POSTGRES_", "utube_core"),
 	}
 	if err := l.Err(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
-}
-
-func loadPostgres(l *sharedconfig.Loader) postgres.Config {
-	return postgres.Config{
-		Host:            l.String("POSTGRES_HOST", "localhost"),
-		Port:            l.Int("POSTGRES_PORT", 5432),
-		User:            l.String("POSTGRES_USER", "postgres"),
-		Password:        l.String("POSTGRES_PASSWORD", ""),
-		Name:            l.String("POSTGRES_DB", "utube_core"),
-		SSLMode:         l.String("POSTGRES_SSLMODE", "disable"),
-		MaxOpenConns:    l.Int("POSTGRES_MAX_OPEN_CONNS", 50),
-		MaxIdleConns:    l.Int("POSTGRES_MAX_IDLE_CONNS", 25),
-		ConnMaxLifetime: l.Duration("POSTGRES_CONN_MAX_LIFETIME", 30*time.Minute),
-		ConnMaxIdleTime: l.Duration("POSTGRES_CONN_MAX_IDLE_TIME", 5*time.Minute),
-		SlowThreshold:   l.Duration("POSTGRES_SLOW_THRESHOLD", 200*time.Millisecond),
-	}
 }
