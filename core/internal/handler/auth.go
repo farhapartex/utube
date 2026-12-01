@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -18,6 +19,11 @@ import (
 type AuthUseCases interface {
 	Signup(ctx context.Context, in service.SignupInput) (*domain.User, error)
 	Activate(ctx context.Context, rawToken string) (service.ActivationResult, error)
+}
+
+type SessionUseCases interface {
+	Login(ctx context.Context, email, password string, client service.ClientInfo) (service.TokenPair, error)
+	Refresh(ctx context.Context, rawRefreshToken string) (service.TokenPair, error)
 }
 
 type SignupRequest struct {
@@ -46,6 +52,38 @@ type ActivateRequest struct {
 	Token string `json:"token" binding:"required,max=128" example:"kX9fG2q7Lm0vR4sT8wY1zA3bC5dE6fH9jK2nP4qS7uV"`
 }
 
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required,email,max=255" example:"jane@example.com"`
+	Password string `json:"password" binding:"required,max=128" example:"s3cret-password"`
+}
+
+// UnmarshalJSON trims the email before validation; the password is used exactly as sent.
+func (r *LoginRequest) UnmarshalJSON(data []byte) error {
+	type raw LoginRequest
+	var v raw
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	v.Email = strings.TrimSpace(v.Email)
+	*r = LoginRequest(v)
+	return nil
+}
+
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required,max=128" example:"Qm9yZWQ_dG9rZW4tZXhhbXBsZS1mb3ItZG9jcw"`
+}
+
+// TokenResponse follows the OAuth 2.0 token response field names, which clients already understand.
+type TokenResponse struct {
+	AccessToken      string `json:"access_token" example:"eyJhbGciOiJFZERTQSIsImtpZCI6Ii4uLiIsInR5cCI6IkpXVCJ9..."`
+	TokenType        string `json:"token_type" example:"Bearer"`
+	ExpiresIn        int64  `json:"expires_in" example:"900"`
+	RefreshToken     string `json:"refresh_token" example:"Qm9yZWQ_dG9rZW4tZXhhbXBsZS1mb3ItZG9jcw"`
+	RefreshExpiresIn int64  `json:"refresh_expires_in" example:"2592000"`
+}
+
+const tokenTypeBearer = "Bearer"
+
 const (
 	signupSuccessMessage    = "Your account is created, check your email to activate it"
 	activatedMessage        = "Your account is activated, you can now log in"
@@ -53,17 +91,21 @@ const (
 )
 
 type AuthHandler struct {
-	auth AuthUseCases
-	log  *slog.Logger
+	auth     AuthUseCases
+	sessions SessionUseCases
+	log      *slog.Logger
+	now      func() time.Time
 }
 
-func NewAuthHandler(auth AuthUseCases, log *slog.Logger) *AuthHandler {
-	return &AuthHandler{auth: auth, log: log}
+func NewAuthHandler(auth AuthUseCases, sessions SessionUseCases, log *slog.Logger) *AuthHandler {
+	return &AuthHandler{auth: auth, sessions: sessions, log: log, now: time.Now}
 }
 
 func (h *AuthHandler) Register(r gin.IRouter) {
 	r.POST("/auth/signup", h.Signup)
 	r.POST("/auth/activate", h.Activate)
+	r.POST("/auth/login", h.Login)
+	r.POST("/auth/refresh", h.Refresh)
 }
 
 // Signup godoc
@@ -138,4 +180,95 @@ func (h *AuthHandler) Activate(c *gin.Context) {
 		message = alreadyActivatedMessage
 	}
 	httpserver.Respond(c, http.StatusOK, httpserver.MessageData{Message: message})
+}
+
+// Login godoc
+//
+//	@Summary		Log in
+//	@Description	Returns a short-lived access token and a single-use refresh token.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		LoginRequest	true	"Credentials"
+//	@Success		200		{object}	httpserver.Response[TokenResponse]
+//	@Failure		400		{object}	httpserver.ErrorResponse
+//	@Failure		401		{object}	httpserver.ErrorResponse
+//	@Failure		403		{object}	httpserver.ErrorResponse
+//	@Failure		500		{object}	httpserver.ErrorResponse
+//	@Router			/auth/login [post]
+func (h *AuthHandler) Login(c *gin.Context) {
+	var req LoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpserver.RespondError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx := c.Request.Context()
+	client := service.ClientInfo{UserAgent: c.Request.UserAgent(), IPAddress: c.ClientIP()}
+
+	pair, err := h.sessions.Login(ctx, req.Email, req.Password, client)
+	switch {
+	case errors.Is(err, domain.ErrInvalidCredentials):
+		httpserver.RespondError(c, http.StatusUnauthorized, err.Error())
+		return
+	case errors.Is(err, domain.ErrAccountNotActivated):
+		httpserver.RespondError(c, http.StatusForbidden, err.Error())
+		return
+	case err != nil:
+		h.log.ErrorContext(ctx, "login failed", "error", err)
+		httpserver.RespondError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	httpserver.Respond(c, http.StatusOK, h.tokenResponse(pair))
+}
+
+// Refresh godoc
+//
+//	@Summary		Refresh tokens
+//	@Description	Exchanges a refresh token for a new token pair. Each refresh token works once; reusing one revokes the session.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		RefreshRequest	true	"Refresh token from login or the previous refresh"
+//	@Success		200		{object}	httpserver.Response[TokenResponse]
+//	@Failure		400		{object}	httpserver.ErrorResponse
+//	@Failure		401		{object}	httpserver.ErrorResponse
+//	@Failure		500		{object}	httpserver.ErrorResponse
+//	@Router			/auth/refresh [post]
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req RefreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpserver.RespondError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx := c.Request.Context()
+	pair, err := h.sessions.Refresh(ctx, strings.TrimSpace(req.RefreshToken))
+	switch {
+	case errors.Is(err, domain.ErrRefreshTokenReused):
+		h.log.WarnContext(ctx, "refresh token reuse detected, session revoked", "ip", c.ClientIP())
+		httpserver.RespondError(c, http.StatusUnauthorized, domain.ErrInvalidRefreshToken.Error())
+		return
+	case errors.Is(err, domain.ErrInvalidRefreshToken):
+		httpserver.RespondError(c, http.StatusUnauthorized, err.Error())
+		return
+	case err != nil:
+		h.log.ErrorContext(ctx, "token refresh failed", "error", err)
+		httpserver.RespondError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	httpserver.Respond(c, http.StatusOK, h.tokenResponse(pair))
+}
+
+func (h *AuthHandler) tokenResponse(p service.TokenPair) TokenResponse {
+	now := h.now()
+	return TokenResponse{
+		AccessToken:      p.AccessToken,
+		TokenType:        tokenTypeBearer,
+		ExpiresIn:        int64(p.AccessExpiresAt.Sub(now).Round(time.Second).Seconds()),
+		RefreshToken:     p.RefreshToken,
+		RefreshExpiresIn: int64(p.RefreshExpiresAt.Sub(now).Round(time.Second).Seconds()),
+	}
 }

@@ -7,7 +7,7 @@ ATLAS_ENV   ?= local
 
 include ../make/go-service.mk
 
-.PHONY: swagger migrate-diff migrate-new migrate-hash migrate-lint migrate-up migrate-down migrate-status
+.PHONY: jwt-key swagger migrate-diff migrate-new migrate-hash migrate-lint migrate-up migrate-down migrate-status
 
 run build: swagger
 
@@ -40,3 +40,7 @@ migrate-down:
 
 migrate-status:
 	go run $(MIGRATE_PKG) status
+
+# prints a new Ed25519 signing key for JWT_SIGNING_KEY
+jwt-key:
+	@openssl rand -base64 32

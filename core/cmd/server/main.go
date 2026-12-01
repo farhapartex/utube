@@ -15,6 +15,7 @@ import (
 	"github.com/farhapartex/utube/core/internal/handler"
 	"github.com/farhapartex/utube/core/internal/repository"
 	"github.com/farhapartex/utube/core/internal/service"
+	"github.com/farhapartex/utube/pkg/accesstoken"
 	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/events"
 	"github.com/farhapartex/utube/pkg/health"
@@ -87,6 +88,19 @@ func run() error {
 		password.NewHasher(password.DefaultParams),
 		cfg.Auth,
 	)
+	sessionService, err := service.NewSessionService(
+		postgres.NewTxManager(db),
+		repository.NewUserRepository(db),
+		repository.NewAuthSessionRepository(db),
+		repository.NewRefreshTokenRepository(db),
+		password.NewHasher(password.DefaultParams),
+		accesstoken.NewIssuer(cfg.JWT.SigningKey, cfg.JWT.AccessToken),
+		cfg.Session,
+	)
+	if err != nil {
+		return err
+	}
+
 	relay := outbox.NewRelay(db, producer, cfg.Outbox, log)
 
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
@@ -102,7 +116,7 @@ func run() error {
 		Production: cfg.App.IsProduction(),
 	}, log,
 		healthHandler,
-		handler.NewAuthHandler(authService, log),
+		handler.NewAuthHandler(authService, sessionService, log),
 		handler.NewNotificationHandler(notificationService, log),
 	)
 	if err != nil {

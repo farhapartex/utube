@@ -49,6 +49,10 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORE_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
       CORS_ALLOW_CREDENTIALS: ${CORE_CORS_ALLOW_CREDENTIALS:-false}
       ACTIVATION_TOKEN_TTL: ${CORE_ACTIVATION_TOKEN_TTL:-24h}
+      # development-only fallback key; set CORE_JWT_SIGNING_KEY for anything shared or deployed
+      JWT_SIGNING_KEY: ${CORE_JWT_SIGNING_KEY:-9SFqoFJAeRcc51I9Xzc0XYf7ZxxxHvuJ2dGTgTDIA7k=}
+      ACCESS_TOKEN_TTL: ${CORE_ACCESS_TOKEN_TTL:-15m}
+      REFRESH_TOKEN_TTL: ${CORE_REFRESH_TOKEN_TTL:-720h}
     ports:
       - "${CORE_HTTP_PORT:-8000}:8080"
     depends_on:

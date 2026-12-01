@@ -37,6 +37,8 @@ type HTTP struct {
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
+	// TrustedProxies may set X-Forwarded-For; empty means the client IP is the direct peer.
+	TrustedProxies []string
 }
 
 func (h HTTP) Addr() string {
@@ -51,6 +53,7 @@ func LoadHTTP(l *Loader) HTTP {
 		WriteTimeout:    l.Duration("HTTP_WRITE_TIMEOUT", 15*time.Second),
 		IdleTimeout:     l.Duration("HTTP_IDLE_TIMEOUT", 60*time.Second),
 		ShutdownTimeout: l.Duration("HTTP_SHUTDOWN_TIMEOUT", 20*time.Second),
+		TrustedProxies:  l.Strings("HTTP_TRUSTED_PROXIES", nil),
 	}
 }
 

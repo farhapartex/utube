@@ -22,6 +22,9 @@ type fakeAuth struct {
 	input       service.SignupInput
 	activation  service.ActivationResult
 	activateArg string
+	loginEmail  string
+	client      service.ClientInfo
+	refreshArg  string
 }
 
 func (f *fakeAuth) Signup(_ context.Context, in service.SignupInput) (*domain.User, error) {
@@ -37,16 +40,44 @@ func (f *fakeAuth) Activate(_ context.Context, rawToken string) (service.Activat
 	return f.activation, f.err
 }
 
-func perform(t *testing.T, auth AuthUseCases, path, body string) *httptest.ResponseRecorder {
+func (f *fakeAuth) Login(_ context.Context, email, _ string, client service.ClientInfo) (service.TokenPair, error) {
+	f.loginEmail, f.client = email, client
+	if f.err != nil {
+		return service.TokenPair{}, f.err
+	}
+	return testPair, nil
+}
+
+func (f *fakeAuth) Refresh(_ context.Context, raw string) (service.TokenPair, error) {
+	f.refreshArg = raw
+	if f.err != nil {
+		return service.TokenPair{}, f.err
+	}
+	return testPair, nil
+}
+
+var handlerNow = time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
+
+var testPair = service.TokenPair{
+	AccessToken:      "access-jwt",
+	AccessExpiresAt:  handlerNow.Add(15 * time.Minute),
+	RefreshToken:     "refresh-opaque",
+	RefreshExpiresAt: handlerNow.Add(30 * 24 * time.Hour),
+}
+
+func perform(t *testing.T, auth *fakeAuth, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	NewAuthHandler(auth, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(r)
+	h := NewAuthHandler(auth, auth, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h.now = func() time.Time { return handlerNow }
+	h.Register(r)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "test-agent")
 	r.ServeHTTP(w, req)
 	return w
 }
@@ -138,6 +169,81 @@ func TestActivateResponses(t *testing.T) {
 			}
 			if strings.Contains(w.Body.String(), "db down") {
 				t.Error("internal error details must not leak to the client")
+			}
+		})
+	}
+}
+
+const tokenBody = `{"data":{"access_token":"access-jwt","token_type":"Bearer","expires_in":900,"refresh_token":"refresh-opaque","refresh_expires_in":2592000}}`
+
+func TestLoginResponses(t *testing.T) {
+	valid := `{"email":"  jane@example.com ","password":"s3cret-password"}`
+
+	cases := []struct {
+		name     string
+		body     string
+		err      error
+		wantCode int
+	}{
+		{"success", valid, nil, http.StatusOK},
+		{"invalid credentials", valid, domain.ErrInvalidCredentials, http.StatusUnauthorized},
+		{"not activated", valid, domain.ErrAccountNotActivated, http.StatusForbidden},
+		{"missing password", `{"email":"jane@example.com"}`, nil, http.StatusBadRequest},
+		{"unexpected error", valid, errors.New("db down"), http.StatusInternalServerError},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			auth := &fakeAuth{err: tc.err}
+			w := perform(t, auth, "/auth/login", tc.body)
+
+			if w.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d, body = %s", w.Code, tc.wantCode, w.Body)
+			}
+			if tc.wantCode == http.StatusOK {
+				if w.Body.String() != tokenBody {
+					t.Errorf("body = %s, want %s", w.Body, tokenBody)
+				}
+				if auth.loginEmail != "jane@example.com" || auth.client.UserAgent != "test-agent" || auth.client.IPAddress == "" {
+					t.Errorf("email not trimmed or client info missing: %q %+v", auth.loginEmail, auth.client)
+				}
+			}
+			if strings.Contains(w.Body.String(), "db down") {
+				t.Error("internal error details must not leak to the client")
+			}
+		})
+	}
+}
+
+func TestRefreshResponses(t *testing.T) {
+	valid := `{"refresh_token":" refresh-opaque "}`
+
+	cases := []struct {
+		name     string
+		body     string
+		err      error
+		wantCode int
+	}{
+		{"success", valid, nil, http.StatusOK},
+		{"invalid", valid, domain.ErrInvalidRefreshToken, http.StatusUnauthorized},
+		{"reused", valid, domain.ErrRefreshTokenReused, http.StatusUnauthorized},
+		{"missing token", `{}`, nil, http.StatusBadRequest},
+		{"unexpected error", valid, errors.New("db down"), http.StatusInternalServerError},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			auth := &fakeAuth{err: tc.err}
+			w := perform(t, auth, "/auth/refresh", tc.body)
+
+			if w.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d, body = %s", w.Code, tc.wantCode, w.Body)
+			}
+			if tc.wantCode == http.StatusOK && (w.Body.String() != tokenBody || auth.refreshArg != "refresh-opaque") {
+				t.Errorf("body = %s, token arg = %q", w.Body, auth.refreshArg)
+			}
+			if tc.name == "reused" && strings.Contains(w.Body.String(), "already used") {
+				t.Error("reuse detection must not be revealed to the caller")
 			}
 		})
 	}
