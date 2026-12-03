@@ -7,11 +7,14 @@ const (
 	TopicNotifications = "notification.events"
 	// TopicAuthEvents carries security events every service must act on, such as revoked sessions.
 	TopicAuthEvents = "core.auth.events"
+	// TopicVideoChannels carries channel changes; the video catalog projector copies them to the read db.
+	TopicVideoChannels = "video.channel.events"
 
 	TypeNotificationTest = "notification.test"
 	TypeUserSignup       = "core.user_signup"
 	TypeUserActivated    = "core.user_activated"
 	TypeSessionRevoked   = "core.session_revoked"
+	TypeChannelCreated   = "video.channel_created"
 )
 
 type NotificationTestPayload struct {
@@ -50,4 +53,17 @@ type SessionRevokedPayload struct {
 	Reason           string    `json:"reason"`
 	RevokedAt        time.Time `json:"revoked_at"`
 	TokensValidUntil time.Time `json:"tokens_valid_until"`
+}
+
+// ChannelPayload is the full channel state, so a consumer can build its copy from any single event.
+// Version orders events: a consumer ignores one older than what it already applied.
+type ChannelPayload struct {
+	ID          int64     `json:"id"`
+	OwnerUserID int64     `json:"owner_user_id"`
+	Handle      string    `json:"handle"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Version     int64     `json:"version"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }

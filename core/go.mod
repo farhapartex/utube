@@ -6,7 +6,6 @@ require (
 	ariga.io/atlas-provider-gorm v0.6.1
 	github.com/farhapartex/utube/pkg v0.0.0
 	github.com/gin-gonic/gin v1.12.0
-	github.com/pressly/goose/v3 v3.30.2
 	github.com/swaggo/swag v1.16.6
 	golang.org/x/sync v0.25.0
 	gorm.io/gorm v1.31.2
@@ -88,6 +87,7 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pierrec/lz4/v4 v4.1.33 // indirect
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
+	github.com/pressly/goose/v3 v3.30.2 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.60.0 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect

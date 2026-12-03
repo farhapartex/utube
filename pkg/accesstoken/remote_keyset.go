@@ -19,8 +19,12 @@ type RemoteKeySetConfig struct {
 	FetchTimeout time.Duration
 	// MaxAge is how long fetched keys are trusted before a background refetch, so removed keys expire.
 	MaxAge time.Duration
-	// MinRefreshInterval limits refetches, so tokens with made-up kids cannot flood the issuer.
+	// MinRefreshInterval limits refetches after a successful fetch, so tokens with made-up kids
+	// cannot flood the issuer.
 	MinRefreshInterval time.Duration
+	// RetryInterval is the shorter wait after a failed fetch, so a service that started before the
+	// issuer gets its keys within seconds instead of waiting the full MinRefreshInterval.
+	RetryInterval time.Duration
 }
 
 // RemoteKeySet fetches the issuer's JWKS and caches it. An unknown kid triggers a refetch, which picks
@@ -36,6 +40,7 @@ type RemoteKeySet struct {
 
 	refreshMu   sync.Mutex
 	lastAttempt time.Time
+	lastFailed  bool
 }
 
 func NewRemoteKeySet(cfg RemoteKeySetConfig, log *slog.Logger) *RemoteKeySet {
@@ -82,7 +87,7 @@ func (s *RemoteKeySet) tryRefresh() {
 		return
 	}
 	defer s.refreshMu.Unlock()
-	if time.Since(s.lastAttempt) >= s.cfg.MinRefreshInterval {
+	if s.canFetch() {
 		_ = s.fetch(context.Background())
 	}
 }
@@ -90,10 +95,18 @@ func (s *RemoteKeySet) tryRefresh() {
 func (s *RemoteKeySet) refresh(ctx context.Context) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
-	if time.Since(s.lastAttempt) < s.cfg.MinRefreshInterval {
-		return
+	if s.canFetch() {
+		_ = s.fetch(ctx)
 	}
-	_ = s.fetch(ctx)
+}
+
+// canFetch must be called with refreshMu held.
+func (s *RemoteKeySet) canFetch() bool {
+	wait := s.cfg.MinRefreshInterval
+	if s.lastFailed {
+		wait = min(wait, s.cfg.RetryInterval)
+	}
+	return time.Since(s.lastAttempt) >= wait
 }
 
 // fetch must be called with refreshMu held.
@@ -101,6 +114,7 @@ func (s *RemoteKeySet) fetch(ctx context.Context) error {
 	s.lastAttempt = time.Now()
 
 	keys, err := s.download(ctx)
+	s.lastFailed = err != nil
 	if err != nil {
 		s.log.Warn("jwks fetch failed, keeping cached keys", "error", err)
 		return err

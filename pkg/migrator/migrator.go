@@ -1,3 +1,4 @@
+// Package migrator applies the goose migrations a service embeds in its binary.
 package migrator
 
 import (

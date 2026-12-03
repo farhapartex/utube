@@ -1,6 +1,7 @@
 package accesstoken
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,7 @@ func newRemote(url string, minRefresh time.Duration) *RemoteKeySet {
 		FetchTimeout:       time.Second,
 		MaxAge:             time.Hour,
 		MinRefreshInterval: minRefresh,
+		RetryInterval:      0,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
@@ -105,5 +107,27 @@ func TestRemoteKeySetKeepsCachedKeysWhenIssuerIsDown(t *testing.T) {
 
 	if _, err := keys.PublicKey(kid); err != nil {
 		t.Errorf("a stale cached key must still be used while the issuer is down: %v", err)
+	}
+}
+
+func TestRemoteKeySetRetriesSoonAfterFailedFetch(t *testing.T) {
+	key := newKey(t)
+	kid := KeyID(key.Public().(ed25519.PublicKey))
+	srv := newJWKSServer(t, key.Public().(ed25519.PublicKey))
+	url := srv.URL
+	srv.Close()
+
+	// started before the issuer: the first fetch fails
+	keys := newRemote(url, time.Hour)
+	if err := keys.Refresh(context.Background()); err == nil {
+		t.Fatal("fetch from a stopped server must fail")
+	}
+
+	// the issuer comes up on the same address
+	up := newJWKSServer(t, key.Public().(ed25519.PublicKey))
+	keys.cfg.URL = up.URL
+
+	if _, err := keys.PublicKey(kid); err != nil {
+		t.Fatalf("after a failed fetch the next lookup must retry instead of waiting MinRefreshInterval: %v", err)
 	}
 }

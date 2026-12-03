@@ -74,13 +74,7 @@ func Load() (*Config, error) {
 		Session: service.SessionConfig{
 			RefreshTokenTTL: l.Duration("REFRESH_TOKEN_TTL", 30*24*time.Hour),
 		},
-		Outbox: outbox.RelayConfig{
-			PollInterval:    l.Duration("OUTBOX_POLL_INTERVAL", 500*time.Millisecond),
-			BatchSize:       l.Int("OUTBOX_BATCH_SIZE", 100),
-			PublishTimeout:  l.Duration("OUTBOX_PUBLISH_TIMEOUT", 5*time.Second),
-			Retention:       l.Duration("OUTBOX_RETENTION", 7*24*time.Hour),
-			CleanupInterval: l.Duration("OUTBOX_CLEANUP_INTERVAL", time.Hour),
-		},
+		Outbox: outbox.LoadRelayConfig(&l),
 	}
 
 	cfg.JWT = loadJWT(&l)

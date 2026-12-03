@@ -11,7 +11,7 @@ import (
 	"syscall"
 
 	"github.com/farhapartex/utube/core/internal/config"
-	"github.com/farhapartex/utube/core/internal/migrator"
+	"github.com/farhapartex/utube/pkg/migrator"
 	"github.com/farhapartex/utube/core/migrations"
 	"github.com/farhapartex/utube/pkg/logger"
 	"github.com/farhapartex/utube/pkg/postgres"
