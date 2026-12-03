@@ -21,7 +21,7 @@ COPY core/ /src/core/
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go tool swag init -g cmd/server/main.go -d ./,../pkg/health,../pkg/httpserver -o docs --parseInternal && \
+    go tool swag init -g cmd/server/main.go -d ./,../pkg/health,../pkg/httpserver,../pkg/accesstoken -o docs --parseInternal && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/core ./cmd/server && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 

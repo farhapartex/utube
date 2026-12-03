@@ -111,7 +111,12 @@ func run() error {
 		return err
 	}
 
-	verifier := accesstoken.NewVerifier(cfg.JWT.SigningKey.Public().(ed25519.PublicKey), cfg.JWT.AccessToken)
+	publicKey := cfg.JWT.SigningKey.Public().(ed25519.PublicKey)
+	verifier := accesstoken.NewVerifier(publicKey, cfg.JWT.AccessToken)
+	jwksHandler, err := handler.NewJWKSHandler(publicKey)
+	if err != nil {
+		return err
+	}
 
 	relay := outbox.NewRelay(db, producer, cfg.Outbox, log)
 
@@ -130,6 +135,7 @@ func run() error {
 		Swagger:       cfg.Swagger,
 		Production:    cfg.App.IsProduction(),
 		Health:        healthHandler,
+		Root:          []httpserver.Registrar{jwksHandler},
 		APIMiddleware: []gin.HandlerFunc{limiter.Limit(limits.Default, ratelimit.ByIP)},
 	}, log,
 		handler.NewAuthHandler(authService, sessionService, handler.AuthLimits{

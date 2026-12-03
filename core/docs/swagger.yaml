@@ -1,5 +1,27 @@
 basePath: /api/v1
 definitions:
+  accesstoken.JWK:
+    properties:
+      alg:
+        type: string
+      crv:
+        type: string
+      kid:
+        type: string
+      kty:
+        type: string
+      use:
+        type: string
+      x:
+        type: string
+    type: object
+  accesstoken.JWKS:
+    properties:
+      keys:
+        items:
+          $ref: '#/definitions/accesstoken.JWK'
+        type: array
+    type: object
   handler.ActivateRequest:
     properties:
       token:
@@ -134,6 +156,20 @@ info:
   title: U-tube Core API
   version: "1.0"
 paths:
+  /.well-known/jwks.json:
+    get:
+      description: JSON Web Key Set with the Ed25519 public keys that verify access
+        tokens. Served at the server root, outside /api/v1.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/accesstoken.JWKS'
+      summary: Token signing keys
+      tags:
+      - auth
   /auth/activate:
     post:
       consumes:

@@ -100,13 +100,36 @@ func (i *Issuer) Issue(userID, sessionID int64) (Token, error) {
 	return Token{Value: signed, ExpiresAt: expiresAt}, nil
 }
 
-type Verifier struct {
-	key ed25519.PublicKey
-	cfg Config
+// KeySet resolves the public key named by a token's kid header.
+type KeySet interface {
+	PublicKey(kid string) (ed25519.PublicKey, error)
 }
 
+var ErrUnknownKey = errors.New("accesstoken: unknown signing key")
+
+// StaticKeys is a fixed KeySet, used by the issuing service which already has its keys.
+type StaticKeys map[string]ed25519.PublicKey
+
+func (s StaticKeys) PublicKey(kid string) (ed25519.PublicKey, error) {
+	if key, ok := s[kid]; ok {
+		return key, nil
+	}
+	return nil, ErrUnknownKey
+}
+
+type Verifier struct {
+	keys KeySet
+	cfg  Config
+}
+
+// NewVerifier verifies tokens signed by a single known key.
 func NewVerifier(key ed25519.PublicKey, cfg Config) *Verifier {
-	return &Verifier{key: key, cfg: cfg}
+	return NewKeySetVerifier(StaticKeys{KeyID(key): key}, cfg)
+}
+
+// NewKeySetVerifier verifies tokens against keys resolved by kid, e.g. a RemoteKeySet reading core's JWKS.
+func NewKeySetVerifier(keys KeySet, cfg Config) *Verifier {
+	return &Verifier{keys: keys, cfg: cfg}
 }
 
 // Verify checks the signature, algorithm, issuer, audience and expiry. Pinning the algorithm
@@ -114,7 +137,13 @@ func NewVerifier(key ed25519.PublicKey, cfg Config) *Verifier {
 func (v *Verifier) Verify(raw string) (*Claims, error) {
 	var claims Claims
 	_, err := jwt.ParseWithClaims(raw, &claims,
-		func(*jwt.Token) (any, error) { return v.key, nil },
+		func(t *jwt.Token) (any, error) {
+			kid, _ := t.Header["kid"].(string)
+			if kid == "" {
+				return nil, errors.New("missing kid header")
+			}
+			return v.keys.PublicKey(kid)
+		},
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
 		jwt.WithIssuer(v.cfg.Issuer),
 		jwt.WithAudience(v.cfg.Audience),

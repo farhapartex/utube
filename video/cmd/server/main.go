@@ -8,12 +8,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/farhapartex/utube/pkg/accesstoken"
+	"github.com/farhapartex/utube/pkg/auth"
 	"github.com/farhapartex/utube/pkg/closer"
 	"github.com/farhapartex/utube/pkg/health"
 	"github.com/farhapartex/utube/pkg/httpserver"
 	"github.com/farhapartex/utube/pkg/logger"
 	"github.com/farhapartex/utube/pkg/postgres"
 	"github.com/farhapartex/utube/video/internal/config"
+	"github.com/farhapartex/utube/video/internal/handler"
 )
 
 const (
@@ -55,6 +58,13 @@ func run() error {
 	}
 	defer closer.Close(log, "postgres read", func() error { return postgres.Close(readDB) })
 
+	// core may start after video, so a failed first fetch is retried when the first token arrives
+	keys := accesstoken.NewRemoteKeySet(cfg.JWKS, log)
+	if err := keys.Refresh(startupCtx); err != nil {
+		log.Warn("core signing keys not loaded yet, will retry on demand", "error", err)
+	}
+	requireAuth := auth.Required(accesstoken.NewKeySetVerifier(keys, cfg.AccessToken))
+
 	healthHandler := health.NewHandler(log, readinessTimeout, map[string]health.CheckFunc{
 		"postgres_write": func(ctx context.Context) error { return postgres.Ping(ctx, writeDB) },
 		"postgres_read":  func(ctx context.Context) error { return postgres.Ping(ctx, readDB) },
@@ -65,7 +75,9 @@ func run() error {
 		CORS:       cfg.CORS,
 		Production: cfg.App.IsProduction(),
 		Health:     healthHandler,
-	}, log)
+	}, log,
+		handler.NewWhoAmIHandler(requireAuth),
+	)
 	if err != nil {
 		return err
 	}

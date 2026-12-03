@@ -130,6 +130,7 @@ services:
       POSTGRES_READ_USER: ${VIDEO_POSTGRES_READ_USER:-postgres}
       POSTGRES_READ_PASSWORD: ${VIDEO_POSTGRES_READ_PASSWORD:-postgres}
       POSTGRES_READ_DB: ${VIDEO_POSTGRES_READ_DB:-utube_video_catalog}
+      JWKS_URL: http://core:8080/.well-known/jwks.json
     ports:
       - "${VIDEO_HTTP_PORT:-8002}:8080"
     depends_on:

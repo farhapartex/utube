@@ -32,6 +32,9 @@ type Config struct {
 	Health Registrar
 	// APIMiddleware runs for every route registered through the registrars, e.g. a default rate limit.
 	APIMiddleware []gin.HandlerFunc
+	// Root is mounted at the server root without APIMiddleware, for paths fixed by standards such as
+	// /.well-known/jwks.json.
+	Root []Registrar
 }
 
 type Server struct {
@@ -65,6 +68,10 @@ func New(cfg Config, log *slog.Logger, registrars ...Registrar) (*Server, error)
 	// the service must blank-import its generated docs package for this route to serve a spec
 	if cfg.Swagger.Enabled {
 		engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
+
+	for _, r := range cfg.Root {
+		r.Register(engine)
 	}
 
 	basePath := cfg.BasePath
